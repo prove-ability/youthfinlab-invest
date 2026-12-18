@@ -5,6 +5,7 @@ mod prices {
     include!("weeks.rs");
 }
 use prices::WEEKS;
+pub mod story;
 pub const TITLES: [&str; 4] = ["연초의 기술주", "봄의 변동성", "실적 시즌", "초여름의 선택"];
 pub const ROUNDS: usize = 6;
 pub const CAPITAL: i32 = 10000;
@@ -122,7 +123,14 @@ pub fn adapter_data() -> String {
             (0..=6).map(move |i| replay(&format!("{n}{}", "c".repeat(i))).unwrap().news())
         })
         .collect();
-    format!("const weeks={WEEKS:?};\nconst chapters={TITLES:?}, weeklyNews={news:?};")
+    let stories: Vec<_> = (0..4)
+        .flat_map(|n| {
+            (0..=6).map(move |i| story::scene(&replay(&format!("{n}{}", "c".repeat(i))).unwrap()))
+        })
+        .collect();
+    format!(
+        "const storyRows={stories:?};\nconst weeks={WEEKS:?};\nconst chapters={TITLES:?}, weeklyNews={news:?};"
+    )
 }
 /// Validate both episode and content before restoring any choice.
 pub fn checkpoint(key: &str) -> Result<Vec<u8>, Error> {

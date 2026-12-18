@@ -322,3 +322,36 @@ fn weekly_cold_start_isolated_corruption_and_read_only_movie() {
     std::fs::remove_file(dir.join("invest-weekly-v1-0.save")).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn story_packet_is_once_per_commit_and_respects_switches() {
+    use youthfinlab_data::native::weekly;
+    let dir = std::env::temp_dir().join(format!("story-{}", std::process::id()));
+    let path = dir.join("practice.save");
+    let packet = dir.join("story-fx/impact.bin");
+    let show = |s: &str| weekly(Some(&path), &Value::list(vec![Value::str(s)]).to_bytes());
+    for invalid in ["+11", "+110", "+230i", "+00~0", "+11@0imcccc3"] {
+        assert!(show(invalid).is_none());
+    }
+    show("+002c").unwrap();
+    assert!(!packet.exists());
+    show("+012cc").unwrap();
+    assert_eq!(std::fs::read(&packet).unwrap(), [1, 1]);
+    std::fs::remove_file(&packet).unwrap();
+    show("+112cci").unwrap();
+    let buf = std::fs::read(&packet).unwrap();
+    assert_eq!(&buf[..6], b"\x04\x01RIFF");
+    std::fs::remove_file(&packet).unwrap();
+    for s in ["+112cci", "~2", "@2cciccc3", "2"] {
+        show(s).unwrap();
+        assert!(!packet.exists());
+    }
+    show("+103ccm").unwrap();
+    assert_eq!(&std::fs::read(&packet).unwrap()[..6], b"\x05\x00RIFF");
+    std::fs::remove_file(packet).unwrap();
+    for n in [2, 3] {
+        std::fs::remove_file(dir.join(format!("invest-weekly-v1-{n}.save"))).unwrap();
+    }
+    std::fs::remove_dir(dir.join("story-fx")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

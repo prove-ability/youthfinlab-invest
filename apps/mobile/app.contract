@@ -67,6 +67,11 @@ type Chapter = {
   b4: number,
   b5: number,
   b6: number,
+  shock: string,
+  flash: string,
+  mission: string,
+  goal: string,
+  profile: string,
 }
 
 type Desk = {
@@ -176,6 +181,14 @@ component App:
   state reel = 0
   state archive = ""
   state instant = false
+  state music = true
+  state touch = true
+  state bars = false
+  derive surge = week.shock == "surge"
+  derive crash = week.shock == "crash"
+  derive breaking = surge || crash
+  derive peak = breaking && revealing && frame >= 4 && frame < 14
+  derive shown = 2 + max(0, week.step - 1 + progress) * 16
   state resetting = false
   derive watching = archive != ""
   derive revealing = frame > 0
@@ -275,7 +288,7 @@ component App:
       transitioning = true
   action investWeek(stock: string):
     if !transitioning && weeklyScreen && weeklyReady && week.storage != "복구 실패" && !week.done && !revealing && !watching && !resetting:
-      picks = `${week.history}${stock}`
+      picks = `+${music ? "1" : "0"}${touch ? "1" : "0"}${week.history}${stock}`
       frame = instant ? 0 : 1
       transitioning = true
   action advanceFrame:
@@ -284,6 +297,12 @@ component App:
     after(48, advanceFrame)
   action finishReveal:
     frame = 0
+  action soundToggle:
+    music = !music
+  action touchToggle:
+    touch = !touch
+  action chartToggle:
+    bars = !bars
   action motion:
     instant = !instant
   action replayWeeks:
@@ -584,9 +603,14 @@ component App:
         scroll flex=1 min-height=0 width="100%":
           column padding=16 gap=14:
             if chapterMenu:
-              text "미국 기술주에 투자한다면?" class=Heading
+              text "2011  ·  월스트리트 첫 출근" class=Heading
               text "2011년 미국 시장  ·  실제 주간 시세" class=Jade
               text "각 회차는 100달러로 시작해요. 매주 한 종목을 고르면 다음 주 시가에 1주 매수하고 그 주 종가에 매도해요. 현금으로 기다려도 좋아요." class=Quiet
+              row gap=10:
+                button press=soundToggle class=Light flex=1 testId="sound-toggle":
+                  text (music ? "효과음 켜짐" : "효과음 꺼짐") text-align="center" font-weight=600 testId="sound-state"
+                button press=touchToggle class=Light flex=1 testId="touch-toggle":
+                  text (touch ? "햅틱 켜짐" : "햅틱 꺼짐") text-align="center" font-weight=600 testId="touch-state"
               button press=motion padding=8 testId="motion":
                 text (instant ? "연출 생략 중  ·  애니메이션 켜기" : "애니메이션 켜짐  ·  연출 생략하기") class=Jade
               button press=chapter("0") class=Light testId="chapter-0":
@@ -605,10 +629,10 @@ component App:
                 row class=Pair:
                   text "05.13    초여름의 선택" font-weight=700
                   text "6주  ›" class=Jade
-              text "달러 기준 가격 손익만 반영해요. 배당·수수료·세금은 제외해요. 설치형 앱은 회차별로 자동 저장해요. 같은 회차를 누르면 이어서 진행해요." class=Quiet
+              text "두 종목 중 시가 대비 종가가 4% 이상 움직이면 속보가 나와요. 달러 기준 가격 손익만 반영해요. 배당·수수료·세금은 제외해요. 설치형 앱은 회차별로 자동 저장해요. 같은 회차를 누르면 이어서 진행해요." class=Quiet
               text "Michael Brown (2013) · Dow Jones Index, UCI\nhttps://doi.org/10.24432/C5788V\nINTC·MSFT 주간 시가와 종가 발췌 및 센트 변환\nCC BY 4.0 · https://creativecommons.org/licenses/by/4.0/" class=Quiet
             elif weeklyScreen:
-              column gap=10 padding=18 border-radius=24 background-color="light-dark(#112545, #182D4D)":
+              column gap=8 padding=16 border-radius=24 background-color=(peak ? (surge ? "light-dark(#07433E, #0C4644)" : "light-dark(#55273B, #482333)") : "light-dark(#112545, #182D4D)"):
                 row class=Pair:
                   text week.title class=Moon
                   text week.date class=Moon testId="week-date"
@@ -616,57 +640,130 @@ component App:
                   text (waiting ? "•••" : week.total) class=White font-size=28 testId="week-total"
                   text (watching ? "▶ 다시 보기" : week.storage == "리플레이" ? "재생 종료" : week.storage) class=Moon testId="week-save"
                 row class=Pair:
-                  text "주간 손익  ·  USD" class=Moon
+                  button press=chartToggle testId="toggle-chart":
+                    text (bars ? "손익  /  주가 보기  ›" : "주가  /  손익 보기  ›") class=Moon
                   text (waiting ? "시세 공개 중" : week.step == 0 ? "시작" : upWeek ? "▲ 수익" : downWeek ? "▼ 손실" : cashWeek ? "◆ 현금" : "━ 보합") color=tint font-weight=700 testId="week-cue"
-                row gap=9 height=124 testId="profit-chart":
-                  column flex=1 gap=0:
-                    column height=(49 - max(0, week.b1) * (week.step == 1 ? ease : 1) * 47 / cap)
-                    column height=(max(0, week.b1) * (week.step == 1 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
-                    column height=2 background-color=(week.step < 1 ? "light-dark(#3E5574, #486587)" : week.b1 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
-                    column height=(max(0, 0 - week.b1) * (week.step == 1 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
-                    column height=(52 - max(0, 0 - week.b1) * (week.step == 1 ? ease : 1) * 47 / cap)
-                    text "1주" text-align="center" font-size=12 color=(week.step == 1 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
-                  column flex=1 gap=0:
-                    column height=(49 - max(0, week.b2) * (week.step == 2 ? ease : 1) * 47 / cap)
-                    column height=(max(0, week.b2) * (week.step == 2 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
-                    column height=2 background-color=(week.step < 2 ? "light-dark(#3E5574, #486587)" : week.b2 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
-                    column height=(max(0, 0 - week.b2) * (week.step == 2 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
-                    column height=(52 - max(0, 0 - week.b2) * (week.step == 2 ? ease : 1) * 47 / cap)
-                    text "2주" text-align="center" font-size=12 color=(week.step == 2 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
-                  column flex=1 gap=0:
-                    column height=(49 - max(0, week.b3) * (week.step == 3 ? ease : 1) * 47 / cap)
-                    column height=(max(0, week.b3) * (week.step == 3 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
-                    column height=2 background-color=(week.step < 3 ? "light-dark(#3E5574, #486587)" : week.b3 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
-                    column height=(max(0, 0 - week.b3) * (week.step == 3 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
-                    column height=(52 - max(0, 0 - week.b3) * (week.step == 3 ? ease : 1) * 47 / cap)
-                    text "3주" text-align="center" font-size=12 color=(week.step == 3 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
-                  column flex=1 gap=0:
-                    column height=(49 - max(0, week.b4) * (week.step == 4 ? ease : 1) * 47 / cap)
-                    column height=(max(0, week.b4) * (week.step == 4 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
-                    column height=2 background-color=(week.step < 4 ? "light-dark(#3E5574, #486587)" : week.b4 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
-                    column height=(max(0, 0 - week.b4) * (week.step == 4 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
-                    column height=(52 - max(0, 0 - week.b4) * (week.step == 4 ? ease : 1) * 47 / cap)
-                    text "4주" text-align="center" font-size=12 color=(week.step == 4 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
-                  column flex=1 gap=0:
-                    column height=(49 - max(0, week.b5) * (week.step == 5 ? ease : 1) * 47 / cap)
-                    column height=(max(0, week.b5) * (week.step == 5 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
-                    column height=2 background-color=(week.step < 5 ? "light-dark(#3E5574, #486587)" : week.b5 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
-                    column height=(max(0, 0 - week.b5) * (week.step == 5 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
-                    column height=(52 - max(0, 0 - week.b5) * (week.step == 5 ? ease : 1) * 47 / cap)
-                    text "5주" text-align="center" font-size=12 color=(week.step == 5 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
-                  column flex=1 gap=0:
-                    column height=(49 - max(0, week.b6) * (week.step == 6 ? ease : 1) * 47 / cap)
-                    column height=(max(0, week.b6) * (week.step == 6 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
-                    column height=2 background-color=(week.step < 6 ? "light-dark(#3E5574, #486587)" : week.b6 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
-                    column height=(max(0, 0 - week.b6) * (week.step == 6 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
-                    column height=(52 - max(0, 0 - week.b6) * (week.step == 6 ? ease : 1) * 47 / cap)
-                    text "6주" text-align="center" font-size=12 color=(week.step == 6 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                if bars:
+                  row gap=9 height=124 testId="profit-chart":
+                    column flex=1 gap=0:
+                      column height=(49 - max(0, week.b1) * (week.step == 1 ? ease : 1) * 47 / cap)
+                      column height=(max(0, week.b1) * (week.step == 1 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                      column height=2 background-color=(week.step < 1 ? "light-dark(#3E5574, #486587)" : week.b1 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                      column height=(max(0, 0 - week.b1) * (week.step == 1 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                      column height=(52 - max(0, 0 - week.b1) * (week.step == 1 ? ease : 1) * 47 / cap)
+                      text "1주" text-align="center" font-size=12 color=(week.step == 1 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                    column flex=1 gap=0:
+                      column height=(49 - max(0, week.b2) * (week.step == 2 ? ease : 1) * 47 / cap)
+                      column height=(max(0, week.b2) * (week.step == 2 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                      column height=2 background-color=(week.step < 2 ? "light-dark(#3E5574, #486587)" : week.b2 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                      column height=(max(0, 0 - week.b2) * (week.step == 2 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                      column height=(52 - max(0, 0 - week.b2) * (week.step == 2 ? ease : 1) * 47 / cap)
+                      text "2주" text-align="center" font-size=12 color=(week.step == 2 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                    column flex=1 gap=0:
+                      column height=(49 - max(0, week.b3) * (week.step == 3 ? ease : 1) * 47 / cap)
+                      column height=(max(0, week.b3) * (week.step == 3 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                      column height=2 background-color=(week.step < 3 ? "light-dark(#3E5574, #486587)" : week.b3 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                      column height=(max(0, 0 - week.b3) * (week.step == 3 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                      column height=(52 - max(0, 0 - week.b3) * (week.step == 3 ? ease : 1) * 47 / cap)
+                      text "3주" text-align="center" font-size=12 color=(week.step == 3 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                    column flex=1 gap=0:
+                      column height=(49 - max(0, week.b4) * (week.step == 4 ? ease : 1) * 47 / cap)
+                      column height=(max(0, week.b4) * (week.step == 4 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                      column height=2 background-color=(week.step < 4 ? "light-dark(#3E5574, #486587)" : week.b4 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                      column height=(max(0, 0 - week.b4) * (week.step == 4 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                      column height=(52 - max(0, 0 - week.b4) * (week.step == 4 ? ease : 1) * 47 / cap)
+                      text "4주" text-align="center" font-size=12 color=(week.step == 4 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                    column flex=1 gap=0:
+                      column height=(49 - max(0, week.b5) * (week.step == 5 ? ease : 1) * 47 / cap)
+                      column height=(max(0, week.b5) * (week.step == 5 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                      column height=2 background-color=(week.step < 5 ? "light-dark(#3E5574, #486587)" : week.b5 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                      column height=(max(0, 0 - week.b5) * (week.step == 5 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                      column height=(52 - max(0, 0 - week.b5) * (week.step == 5 ? ease : 1) * 47 / cap)
+                      text "5주" text-align="center" font-size=12 color=(week.step == 5 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                    column flex=1 gap=0:
+                      column height=(49 - max(0, week.b6) * (week.step == 6 ? ease : 1) * 47 / cap)
+                      column height=(max(0, week.b6) * (week.step == 6 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                      column height=2 background-color=(week.step < 6 ? "light-dark(#3E5574, #486587)" : week.b6 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                      column height=(max(0, 0 - week.b6) * (week.step == 6 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                      column height=(52 - max(0, 0 - week.b6) * (week.step == 6 ? ease : 1) * 47 / cap)
+                      text "6주" text-align="center" font-size=12 color=(week.step == 6 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                else:
+                  column height=102 width="100%" position="relative" overflow="hidden":
+                    if week.slot == "0" && week.step == 0:
+                      image "assets/story00.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-0-0"
+                    elif week.slot == "0" && week.step == 1:
+                      image "assets/story01.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-0-1"
+                    elif week.slot == "0" && week.step == 2:
+                      image "assets/story02.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-0-2"
+                    elif week.slot == "0" && week.step == 3:
+                      image "assets/story03.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-0-3"
+                    elif week.slot == "0" && week.step == 4:
+                      image "assets/story04.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-0-4"
+                    elif week.slot == "0" && week.step == 5:
+                      image "assets/story05.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-0-5"
+                    elif week.slot == "0" && week.step == 6:
+                      image "assets/story06.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-0-6"
+                    elif week.slot == "1" && week.step == 0:
+                      image "assets/story10.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-1-0"
+                    elif week.slot == "1" && week.step == 1:
+                      image "assets/story11.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-1-1"
+                    elif week.slot == "1" && week.step == 2:
+                      image "assets/story12.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-1-2"
+                    elif week.slot == "1" && week.step == 3:
+                      image "assets/story13.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-1-3"
+                    elif week.slot == "1" && week.step == 4:
+                      image "assets/story14.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-1-4"
+                    elif week.slot == "1" && week.step == 5:
+                      image "assets/story15.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-1-5"
+                    elif week.slot == "1" && week.step == 6:
+                      image "assets/story16.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-1-6"
+                    elif week.slot == "2" && week.step == 0:
+                      image "assets/story20.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-2-0"
+                    elif week.slot == "2" && week.step == 1:
+                      image "assets/story21.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-2-1"
+                    elif week.slot == "2" && week.step == 2:
+                      image "assets/story22.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-2-2"
+                    elif week.slot == "2" && week.step == 3:
+                      image "assets/story23.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-2-3"
+                    elif week.slot == "2" && week.step == 4:
+                      image "assets/story24.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-2-4"
+                    elif week.slot == "2" && week.step == 5:
+                      image "assets/story25.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-2-5"
+                    elif week.slot == "2" && week.step == 6:
+                      image "assets/story26.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-2-6"
+                    elif week.slot == "3" && week.step == 0:
+                      image "assets/story30.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-3-0"
+                    elif week.slot == "3" && week.step == 1:
+                      image "assets/story31.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-3-1"
+                    elif week.slot == "3" && week.step == 2:
+                      image "assets/story32.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-3-2"
+                    elif week.slot == "3" && week.step == 3:
+                      image "assets/story33.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-3-3"
+                    elif week.slot == "3" && week.step == 4:
+                      image "assets/story34.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-3-4"
+                    elif week.slot == "3" && week.step == 5:
+                      image "assets/story35.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-3-5"
+                    elif week.slot == "3" && week.step == 6:
+                      image "assets/story36.png" width="100%" height=102 object-fit="fill" aria-label="첫 주 종가 기준 두 종목의 주간 등락률" testId="story-3-6"
+                    if waiting:
+                      row position="absolute" inset=0:
+                        column flex=shown
+                        column width=2 background-color="light-dark(#FFF4C2, #FFF2CD)"
+                        column flex=(100 - shown) background-color=(peak ? (surge ? "light-dark(#07433E, #0C4644)" : "light-dark(#55273B, #482333)") : "light-dark(#112545, #182D4D)")
+                  row class=Pair:
+                    text "● INTC" color="light-dark(#64F1CA, #6DF7D4)" font-size=12
+                    text "● MSFT" color="light-dark(#FFBF63, #FFCF7B)" font-size=12
+                    text "첫 종가 대비" class=Moon
                 row height=3 gap=0:
                   column flex=(1 + (week.step == 0 ? 0 : (week.step - 1 + progress) * 100)) border-radius=2 background-color=tint
                   column flex=(1 + (week.step == 0 ? 600 : (7 - week.step - progress) * 100)) background-color="light-dark(#304769, #425C7D)"
                 row class=Pair:
                   text (waiting ? (frame <= 3 ? "새로운 한 주" : upWeek ? "↗  시가보다 높게 마감" : downWeek ? "↘  시가보다 낮게 마감" : cashWeek ? "현금으로 관망 중" : "시가로 돌아왔어요") : week.receipt) class=Moon testId="week-fill"
                   text (waiting ? "···" : week.delta) font-size=(frame >= 13 && frame < 16 ? 20 : 15) font-weight=700 color=tint testId="week-change"
+              if breaking && (frame == 0 || frame >= 4):
+                row class=Pair padding=12 border-radius=14 background-color=(surge ? "light-dark(#CCF6EB, #134B46)" : "light-dark(#FFE1DD, #592C37)") testId="breaking":
+                  text (peak ? "속보" : "주간 변동") font-size=13 font-weight=700
+                  text week.flash font-weight=700 font-size=(peak ? 19 : 16) testId="headline"
               if revealing:
                 button press=finishReveal class=Light testId="skip-week":
                   text "결과 바로 보기" text-align="center" class=Jade
@@ -681,7 +778,9 @@ component App:
               elif weeklyReady && week.storage == "복구 실패":
                 text "저장된 회차를 읽을 수 없어요. 초기화하면 이 회차의 기록이 삭제돼요." class=Quiet testId="damaged"
               elif weeklyReady:
-                text week.bulletin class=Quiet testId="week-news"
+                text week.mission class=Jade testId="mission"
+                if week.step > 0:
+                  text week.bulletin class=Quiet testId="week-news"
                 row class=Pair:
                   text (week.done ? "투자 리포트" : "이번 주 종가") class=Heading testId="week-heading"
                   text `${week.step} / 6` class=Jade
@@ -712,6 +811,10 @@ component App:
                   text "리포트로 돌아가기" class=CTA
               elif weeklyReady && !revealing && !resetting:
                 if week.done:
+                  column class=Card:
+                    text week.goal class=Jade testId="goal"
+                    text week.profile class=Heading testId="profile"
+                    text "이번 6번의 선택으로 만든 엔딩 카드" class=Quiet
                   text week.medal class=Jade text-align="center" testId="medal"
                   button press=replayWeeks class=Primary testId="replay":
                     text "▶  6주 다시 보기" class=CTA

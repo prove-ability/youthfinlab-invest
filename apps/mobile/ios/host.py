@@ -16,7 +16,7 @@ SDK = APP.parents[2] / "work" / "exact"
 REV = "85165bccea6c3f0641b45168215ca7f9f8ae5ff4"
 CARGO = ["cargo", "+1.100.1"]
 MANIFEST = ["--manifest-path", str(APP / "rust/Cargo.toml"), "--locked"]
-IMAGES = {f"badge{i}.png" for i in range(3)} | {f"stock{day}{s}.png" for day in range(1, 6) for s in range(2) if s == 0 or day <= 3} | {f"rate{i}.png" for i in range(7)} | {f"mark{i}.png" for i in range(3)} | {
+IMAGES = {f"story{c}{t}.png" for c in range(4) for t in range(7)} | {f"badge{i}.png" for i in range(3)} | {f"stock{day}{s}.png" for day in range(1, 6) for s in range(2) if s == 0 or day <= 3} | {f"rate{i}.png" for i in range(7)} | {f"mark{i}.png" for i in range(3)} | {
     f"quote{day}{stock}.png" for day in range(3) for stock in range(3)
 }
 

@@ -100,6 +100,13 @@ fn plot(day: usize, stock: usize) -> Pixmap {
 fn main() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
     std::fs::create_dir_all(&root).unwrap();
+    for c in 0..4 {
+        for t in 0..=6 {
+            story_chart(c, t)
+                .save_png(root.join(format!("story{c}{t}.png")))
+                .unwrap();
+        }
+    }
     for i in 0..3 {
         badge(i)
             .save_png(root.join(format!("badge{i}.png")))
@@ -377,6 +384,85 @@ fn symbols_and_split_adjusted_series_are_current() {
         for s in 0..2 {
             if s == 0 || day <= 3 {
                 check(format!("stock{day}{s}.png"), stock_curve(day, s))
+            }
+        }
+    }
+}
+
+/// Weekly closes indexed to the chapter opening observation. No intraday samples.
+fn story_chart(chapter: usize, step: usize) -> Pixmap {
+    let pts = game_engine::scenario::story::points(chapter, step).unwrap();
+    let mut img = Pixmap::new(900, 288).unwrap();
+    let x = |i: usize| 18. + 144. * i as f32;
+    let y = |i: usize, k: usize| 144. - (pts[i][k] as f32 / pts[0][k] as f32 - 1.) * 470.;
+    let paint = |[r, g, b, a]: [u8; 4]| {
+        let mut p = Paint::default();
+        p.set_color_rgba8(r, g, b, a);
+        p
+    };
+    let stroke = |img: &mut Pixmap, b: PathBuilder, color, width| {
+        img.stroke_path(
+            &b.finish().unwrap(),
+            &paint(color),
+            &Stroke {
+                width,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
+                ..Default::default()
+            },
+            Transform::identity(),
+            None,
+        );
+    };
+    for i in 0..7 {
+        let mut b = PathBuilder::new();
+        b.move_to(x(i), 12.);
+        b.line_to(x(i), 276.);
+        stroke(&mut img, b, [65, 90, 122, 95], 2.);
+    }
+    for j in 0..3 {
+        let mut b = PathBuilder::new();
+        let h = 50. + 94. * j as f32;
+        b.move_to(0., h);
+        b.line_to(900., h);
+        stroke(
+            &mut img,
+            b,
+            [115, 151, 191, if j == 1 { 145 } else { 56 }],
+            2.,
+        );
+    }
+    for (k, rgb) in [[100, 241, 202], [255, 191, 99]].into_iter().enumerate() {
+        let [r, g, b] = rgb;
+        let mut path = PathBuilder::new();
+        path.move_to(x(0), y(0, k));
+        for i in 1..=step {
+            path.line_to(x(i), y(i, k));
+        }
+        if step > 0 {
+            stroke(&mut img, path.clone(), [r, g, b, 33], 19.);
+            stroke(&mut img, path, [r, g, b, 255], 6.);
+        }
+        let mut dot = |i, radius, color| {
+            let p = PathBuilder::from_circle(x(i), y(i, k), radius).unwrap();
+            fill(&mut img, p, &paint(color));
+        };
+        for i in 0..step {
+            dot(i, 6., [r, g, b, 255]);
+        }
+        dot(step, 17., [r, g, b, 55]);
+        dot(step, 10., [255, 255, 255, 255]);
+        dot(step, 7., [r, g, b, 255]);
+    }
+    img
+}
+#[test]
+fn all_weekly_closes_fit_plot() {
+    for c in 0..4 {
+        let p = game_engine::scenario::story::points(c, 6).unwrap();
+        for row in &p {
+            for k in 0..2 {
+                assert!((row[k] - p[0][k]).abs() * 100 < 27 * p[0][k]);
             }
         }
     }

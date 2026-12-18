@@ -62,6 +62,8 @@ mod yfl {
     activity = sdk / "android/hybrid/app/src/main/java/exact/android/ExactActivity.kt"
     marker = "        super.onCreate(savedInstanceState)"
     replace(activity, marker, marker + '\n        android.system.Os.setenv("YFL_FILES_DIR", filesDir.absolutePath, true)')
+    import feedback
+    feedback.install(sdk, replace)
     # Resolve the one local member using the dependencies already in the pinned lock.
     subprocess.run(["cargo", "+1.100.1", "update", "--offline", "-p", "exact-js-ibex"],
                    cwd=sdk, check=True)

@@ -35,3 +35,8 @@
 - Evidence → 97 Rust including all paths, clock, resume, corruption and replay, 28 Python, strict Exact and Clippy passed. 23 mobile checks repeated against packaged Ibex. Next validate native hosts. Self-review.
 - Android API 34 software emulator. Boot services restarted and a verification timeout resolved after boot. System UI repeatedly stalled. Confirmed signed bar reveal, force-stop and restoration at $100.37, next choice $100.23, then imimcc $100.66, two stars, weekly replay including flat MSFT. Performance needs hardware. Linux CI 50304249160 passed. Mac runner unavailable twice (50304247139), added a manual standard macOS 15/Xcode 26.3 fallback.
 - Resolved CI runner capacity on the alternative standard Mac. Run 50309783296 passed simulator launch, home check and unsigned device build. Linux 50309786746 passed. Next validate timing and weekly recovery on physical phones. No store release.
+
+# Phase 4
+- Story → weekly replay. 28 Rust-rendered indexed close prefixes, reveal mask, signed shock threshold and missions. Rust PCM writer and private per-commit signal to Kotlin and Swift. No vibration permission required.
+- Adapter → story. One parity mismatch on failed mission when the preview used a cash-only outcome. Resolved by evaluating the player's actual result. One chart compilation failure from RGB vs RGBA resolved with a local paint helper.
+- Evidence → strict check, Clippy, 104 Rust, 28 Python and 25 packaged mobile tests passed. Next verify Android flow and Apple build. Self-review.

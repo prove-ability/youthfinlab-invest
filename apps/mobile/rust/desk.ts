@@ -113,15 +113,17 @@ export function desk(key: string, side: string, count: number) {
 // Portable Exact preview. Packaged hosts dispatch to Rust scenario_answer.
 export function scenario(request:string) {
   const movie=request.charAt(0)==="@";
-  const key=movie?request.slice(1,2+"0123456".indexOf(request.charAt(8))):request.charAt(0)==="~"?request.slice(1):request;
+  const key=request.charAt(0)==="+"?request.slice(3):movie?request.slice(1,2+"0123456".indexOf(request.charAt(8))):request.charAt(0)==="~"?request.slice(1):request;
   const bars=[0,0,0,0,0,0];
   const id = key.charAt(0)==="1"?1:key.charAt(0)==="2"?2:key.charAt(0)==="3"?3:0;
   const step=key.length-1;
+  let ni=0,nm=0,nc=0;
   let assets=10000, base=10000, peak=10000, loss=0, hits=0, change=0;
   let receipt="첫 주의 종가를 확인하세요", cue="opening";
   for(let i=1;i<=step;i++){
     const row=weeks.at(id*6+i)!;
     const pick=key.charAt(i);
+    if(pick==="i")ni++;else if(pick==="m")nm++;else nc++;
     const a=pick==="i"?row[1]:row[3], b=pick==="i"?row[2]:row[4];
     change=pick==="c"?0:b-a;
     bars[i-1]=change;
@@ -134,11 +136,13 @@ export function scenario(request:string) {
     cue=pick==="c"?"cash":change>0?"rise":change<0?"fall":"flat";
   }
   const row=weeks.at(id*6+step)!;
+  const info=storyRows.at(id*7+step)!;
   return {request,title:chapters.at(id)!,step,done:step===6,
     date:"2011."+Math.floor(row[0]/100)%100+"."+row[0]%100,
     total:dollars(assets),intel:dollars(row[2]),msft:dollars(row[4]),receipt,cue,
     benchmark:dollars(base),draw:dollars(loss),wins:hits+"회",
     delta:(change<0?"-":change>0?"+":"")+dollars(Math.abs(change)), history:key, storage:movie?"리플레이":"세션 전용",slot:key.charAt(0),
     bulletin:weeklyNews.at(id*7+step)!, medal:step<6?"":assets>base&&assets>10000?"★ ★ ★   시장의 승부사":assets>10000?"★ ★ ☆   수익 달성":assets===10000?"★ ☆ ☆   원금 지킴이":"★ ☆ ☆   완주 투자자",
-    b1:bars[0],b2:bars[1],b3:bars[2],b4:bars[3],b5:bars[4],b6:bars[5]};
+    b1:bars[0],b2:bars[1],b3:bars[2],b4:bars[3],b5:bars[4],b6:bars[5], shock:info[0],flash:info[1],mission:info[2],goal:step<6?"":(id===0?assets>=10000:id===1?loss<=50:id===2?hits>=3:assets>base)?"미션 성공":"미션 재도전",
+    profile:step!==6?"":nc>=3?"기회를 기다리는 관망형":Math.max(ni,nm)>=4?"한 종목에 집중하는 신념형":"흐름을 바꾸는 전환형"};
 }

@@ -265,13 +265,30 @@ pub fn weekly(path: Option<&Path>, args: &[u8]) -> Option<Vec<u8>> {
     } else {
         "세션 전용"
     };
-    let mut key = request.trim_start_matches(['~', '@']).to_owned();
+    let flags = if request.starts_with('+') {
+        let f = request.get(1..3)?;
+        if !f.bytes().all(|c| matches!(c, b'0' | b'1')) {
+            return None;
+        }
+        Some(f)
+    } else {
+        None
+    };
+    let input = if flags.is_some() {
+        request.get(3..)?
+    } else {
+        request
+    };
+    let mut key = input.trim_start_matches(['~', '@']).to_owned();
     if !key.is_ascii() || key.is_empty() {
         return None;
     }
     let slot = key[..1].to_string();
     replay(&slot).ok()?;
     let target = path.map(|p| p.with_file_name(format!("invest-weekly-v1-{slot}.save")));
+    if flags.is_some() && (input != key || key.len() < 2) {
+        return None;
+    }
     if request.starts_with('~') {
         if request.len() != 2 {
             return None;
@@ -299,8 +316,21 @@ pub fn weekly(path: Option<&Path>, args: &[u8]) -> Option<Vec<u8>> {
         status = "리플레이";
     } else {
         let data = checkpoint(&key).ok()?;
+        let changed = target
+            .as_ref()
+            .is_some_and(|p| fs::read(p).ok().as_ref() != Some(&data));
         if target.as_ref().is_some_and(|p| atomic(p, &data).is_err()) {
             status = "저장 실패";
+        } else if let (Some(p), Some(f), true) = (target.as_ref(), flags, changed) {
+            use game_engine::scenario::story::{cue, wav};
+            if f != "00" {
+                let id = cue(&replay(&key).ok()?);
+                let mut packet = vec![id, u8::from(f.ends_with('1'))];
+                if f.starts_with('1') {
+                    packet.extend(wav(id));
+                }
+                let _ = atomic(&p.with_file_name("story-fx").join("impact.bin"), &packet);
+            }
         }
     }
     let s = replay(&key).ok()?;
@@ -348,12 +378,15 @@ pub fn weekly(path: Option<&Path>, args: &[u8]) -> Option<Vec<u8>> {
         )),
     ];
     fields.extend([
-        Value::from(key),
+        Value::from(key.clone()),
         Value::str(status),
         Value::from(slot),
         Value::from(s.news()),
         Value::str(s.achievement()),
     ]);
     fields.extend(s.changes.map(|v| Value::Number(v as f64)));
+    use game_engine::scenario::story;
+    fields.extend(story::scene(&s).map(Value::from));
+    fields.push(Value::str(story::ending(&key)));
     Some(Value::record(fields).to_bytes())
 }

@@ -492,6 +492,50 @@ fn weekly_restart_during_reveal_does_not_double_trade() {
     assert!(visible(&mut corrupted, "pick-i"));
     STORE.with(|path| path.replace(None));
     NATIVE.set(false);
+    std::fs::remove_file(dir.join("story-fx/impact.bin")).unwrap();
+    std::fs::remove_dir(dir.join("story-fx")).unwrap();
     std::fs::remove_file(saved).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn story_shocks_toggle_and_replay() {
+    for native in [false, true] {
+        NATIVE.set(native);
+        for (chapter, headline) in [
+            ("chapter-2", "INTC 급등  +9.88%"),
+            ("chapter-3", "MSFT 폭락  -4.24%"),
+        ] {
+            let mut e = desktop(390.);
+            clicks(&mut e, &["scenarios", "sound-toggle", "touch-toggle"]);
+            assert_eq!(text(&mut e, "sound-state"), "효과음 꺼짐");
+            assert_eq!(text(&mut e, "touch-state"), "햅틱 꺼짐");
+            press(&mut e, chapter);
+            for _ in 0..2 {
+                clicks(&mut e, &["pick-c", "skip-week"]);
+            }
+            assert!(!visible(&mut e, "breaking"));
+            tap(&mut e, "pick-c");
+            assert!(!visible(&mut e, "breaking"));
+            for _ in 0..6 {
+                elapse(&mut e, 52.);
+            }
+            assert_eq!(text(&mut e, "headline"), headline);
+            settle_week(&mut e);
+            assert_eq!(text(&mut e, "week-total"), "$100.00");
+            press(&mut e, "toggle-chart");
+            assert!(visible(&mut e, "profit-chart"));
+            press(&mut e, "toggle-chart");
+            for _ in 0..3 {
+                clicks(&mut e, &["pick-i", "skip-week"]);
+            }
+            assert!(text(&mut e, "profile").contains("관망"));
+            assert!(visible(&mut e, "goal"));
+            press(&mut e, "replay");
+            settle_week(&mut e);
+            assert!(!visible(&mut e, "breaking"));
+            assert!(!visible(&mut e, "profile"));
+        }
+    }
+    NATIVE.set(false);
 }
