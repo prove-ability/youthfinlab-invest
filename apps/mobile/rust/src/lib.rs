@@ -172,6 +172,19 @@ impl DataSource for Market {
 }
 exact_logic_abi::export!(Market, Market, stateless);
 
+/// Rust adapter for the next UI. Only expose Session::visible() to chart renderers.
+pub fn open_timeline(
+    data: &[u8],
+    checkpoint: Option<&[u8]>,
+) -> Result<game::timeline::Session, game::timeline::Error> {
+    use game::timeline::{Episode, Session};
+    let episode = Episode::from_json(data)?;
+    match checkpoint {
+        Some(bytes) => Session::restore(episode, bytes),
+        None => Session::start(episode),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

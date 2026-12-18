@@ -22,3 +22,9 @@ exact-engine-api = { path = "../../../../work/exact/engine/api" }
 exact-js-ibex = { path = "../../../../work/exact/js/ibex" }
 exact-js-ibex-compile = { path = "../../../../work/exact/js/ibex-compile" }
 exact-js-api = { path = "../../../../work/exact/js/api" }
+
+[dev-dependencies.invest-server]
+path = "../../server"
+
+[dev-dependencies.serde_json]
+version = "1"

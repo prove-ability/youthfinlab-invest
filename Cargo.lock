@@ -940,6 +940,11 @@ dependencies = [
 [[package]]
 name = "game-engine"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "generic-array"
@@ -2122,6 +2127,8 @@ dependencies = [
  "exact-js-ibex-compile",
  "exact-logic-abi",
  "game-engine",
+ "invest-server",
+ "serde_json",
  "tiny-skia",
 ]
 

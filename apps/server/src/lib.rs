@@ -30,6 +30,19 @@ pub fn closing_assets(events: &str) -> Result<i64, InvalidReplay> {
         .ok_or(InvalidReplay::Incomplete)
 }
 
+/// The caller supplies a trusted episode, never a price table submitted by the player.
+pub fn settle_timeline(
+    episode: game_engine::timeline::Episode,
+    checkpoint: &[u8],
+) -> Result<game_engine::timeline::Report, game_engine::timeline::Error> {
+    use game_engine::timeline::{Error, Session};
+    let session = Session::restore(episode, checkpoint)?;
+    if !session.finished() {
+        return Err(Error::Incomplete);
+    }
+    Ok(session.report().clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

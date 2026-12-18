@@ -1,3 +1,4 @@
+pub mod timeline;
 // Offline practice market only. The classroom server owns all live quotes.
 pub const CAPITAL: i64 = 10_000_000;
 pub const LOT: i64 = 100;
@@ -144,11 +145,11 @@ mod tests {
     }
     #[test]
     fn rejected_orders_never_create_money_or_change_the_day() {
-        for day in 0..3 {
+        for (day, prices) in PRICES.iter().enumerate().take(PRICES.len() - 1) {
             for (index, (buy, sell)) in [('a', 'A'), ('b', 'B'), ('c', 'C')].into_iter().enumerate()
             {
                 let mut log = "3".repeat(day);
-                let cost = PRICES[day][index] * LOT;
+                let cost = prices[index] * LOT;
                 let lots = CAPITAL / cost;
                 log.push_str(&buy.to_string().repeat(lots as usize + 1));
                 let rejected = Game::replay(&log);
