@@ -43,6 +43,22 @@ pub fn settle_timeline(
     Ok(session.report().clone())
 }
 
+/// Supply the episodes, H.10 snapshot and fee policy from trusted server storage.
+pub fn settle_global(
+    kr: game_engine::timeline::Episode,
+    us: game_engine::timeline::Episode,
+    fed: &[u8],
+    fee_bps: u16,
+    checkpoint: &[u8],
+) -> Result<game_engine::timeline::global::Summary, game_engine::timeline::Error> {
+    use game_engine::timeline::{Error, fx::Rates, global::Global};
+    let game = Global::start(kr, us, &Rates::federal_reserve(fed)?, fee_bps)?.resume(checkpoint)?;
+    if !game.finished() {
+        return Err(Error::Incomplete);
+    }
+    Ok(game.report())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -81,3 +81,30 @@ cargo clippy --locked -p game-engine -p invest-server --all-targets --no-deps --
 ~~~
 
 TIMELINE_BIN은 실행 파일 경로다. 다른 Cargo 출력 경로를 사용하는 경우 해당 경로로 조정한다.
+
+## Phase 2.1 글로벌 자산과 환율
+
+[미국 연방준비제도 이사회 H.10](https://www.federalreserve.gov/releases/h10/hist/default.htm)의 뉴욕 정오 원·달러 기준값을 사용한다. 한국과 미국의 가상 종목을 하나의 원화 계좌에서 매매한다. Exact 화면 연결 전까지 아래 Rust 예제로 실행할 수 있다. 원본 및 변환한 시계열은 Git에 넣지 않는다.
+
+~~~sh
+# 저장소 루트에서 Python 3, curl, 앞에서 지정한 SDK와 Rust 사용
+python3 -B tools/fetch_fed.py
+cargo run --locked -p game-engine --example global
+cargo test --locked --workspace --all-targets -- --include-ignored
+~~~
+
+### 출처와 재현
+
+Board of Governors of the Federal Reserve System (US), Foreign Exchange Rates – H.10, South Korean Won per U.S. Dollar. [1981–1989](https://www.federalreserve.gov/releases/h10/hist/dat89_ko.htm) · [1990–1999](https://www.federalreserve.gov/releases/h10/hist/dat96_ko.htm) · [2000년 이후](https://www.federalreserve.gov/releases/h10/hist/dat00_ko.htm) · [출처 표시 안내](https://www.federalreserve.gov/disclaimer.htm)
+
+- 1981-04-13부터 2026-12-11까지 11,915행에서 ND 503행을 제외한 11,412건을 저장한다. 원본 HTML의 가변 요소는 비교하지 않는다. 정규화 결과 SHA-256은 20b303310ae20213dbe92cf1c41af3adf56867808f1064c5eb18e90e521f7203 이다.
+- tools/fetch_fed.py가 원본 세 표를 임시 경로에 다운로드한다. [Rust 변환기](crates/game-engine/examples/import_fed.rs)가 날짜, 순서, 값의 정밀도, 표본, 해시를 검증한 뒤 data/fed.bin을 교체한다. 8바이트 레코드는 YYYYMMDD와 원/달러 × 10,000을 각각 little-endian u32로 기록한다. 자료 변경 시 자동 승인하지 않는다.
+- 공개 CI는 외부 자료 없이 재현 가능한 테스트를 실행한다. 위 --include-ignored 명령은 실제 연준 파일을 읽는 통합 테스트도 포함한다. YFL_FED로 다른 경로를 지정할 수 있다. 날짜 범위 변경 시 해시와 상한, 회귀 테스트를 검토한다.
+
+### 시뮬레이션 규칙
+
+- [Global](crates/game-engine/src/timeline/global.rs)은 한국 에피소드 원금으로 시작한다. 미국 에피소드의 초기 현금은 무시한다. 각 시장은 자체 거래일에만 전진한다. 같은 날짜에 서울 종가 → 미국 종가 순이다. 마지막 종가는 결과 조회 전용이다. 시장이 닫혀 있으면 해당 종목을 거래할 수 없다.
+- 뉴욕 정오 관측값은 서울 마감에는 전날까지, 미국 마감에는 당일까지 사용한다. 관측일 기준의 역사 재현이다. 당시 연준의 실제 발표 시각이나 증권사 체결 환율을 복원하지 않는다. 결측에는 직전 관측치를 최대 7일간 적용하고 그 이상은 세션 생성을 거부한다.
+- 원화 지갑은 원, 달러 지갑과 BuyUsd 및 SellUsd 주문은 센트다. 달러 매수 원금과 수수료는 원 단위 올림, 달러 매도 대금과 평가액은 내림이다. 수수료율 범위는 0~1,000bp다. 예제에서는 10bp를 쓴다. 자동 환전은 부족한 달러만 채운다. 매도 대금은 해당 통화로 유지한다.
+- 환율 기여분은 직전 달러 자산 전체를 새 환율로 먼저 재평가한 차액이다. 이후 가격 변동과 배당을 새 환율로 반영한다. 총손익 = 국내 주식 + 미국 주식 + 배당 + 환율 효과 − 수수료 − 환전 반올림 손실. 환율 효과에는 보유 현금과 주식의 미실현분도 포함한다.
+- [모바일 어댑터](apps/mobile/rust/src/lib.rs)의 open_global과 [서버](apps/server/src/lib.rs)의 settle_global은 검증한 동일 스냅샷을 입력받는다. 이전 단일 통화 세션은 그대로 유지한다. 글로벌 저장 기록에는 두 에피소드와 적용 환율, 수수료 정책의 해시를 포함한다. 서버는 완료한 기록만 정산한다.

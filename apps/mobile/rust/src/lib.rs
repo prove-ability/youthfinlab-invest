@@ -185,6 +185,27 @@ pub fn open_timeline(
     }
 }
 
+/// Accept only the pinned H.10 snapshot in the mobile adapter.
+pub fn open_global(
+    kr: &[u8],
+    us: &[u8],
+    fed: &[u8],
+    fee_bps: u16,
+    checkpoint: Option<&[u8]>,
+) -> Result<game::timeline::global::Global, game::timeline::Error> {
+    use game::timeline::{Episode, fx::Rates, global::Global};
+    let session = Global::start(
+        Episode::from_json(kr)?,
+        Episode::from_json(us)?,
+        &Rates::federal_reserve(fed)?,
+        fee_bps,
+    )?;
+    match checkpoint {
+        Some(bytes) => session.resume(bytes),
+        None => Ok(session),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,4 +1,6 @@
 //! Deterministic daily-close simulator. No clock, network, random numbers or floats.
+pub mod fx;
+pub mod global;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -25,6 +27,8 @@ pub enum Error {
     Corrupt,
     WrongEpisode,
     Incomplete,
+    RateUnavailable,
+    Closed,
 }
 type Result<T> = std::result::Result<T, Error>;
 
@@ -244,6 +248,39 @@ fn total(a: i64, b: i64) -> Result<i64> {
 }
 
 impl Account {
+    fn trade(&mut self, cmd: Command, day: &Day) -> Result<()> {
+        match cmd {
+            Command::Next => return Err(Error::Format),
+            Command::Buy { symbol, qty } | Command::Sell { symbol, qty } => {
+                if !(1..=MAX).contains(&qty) {
+                    return Err(Error::Quantity);
+                }
+                let price = day
+                    .quotes
+                    .get(symbol)
+                    .ok_or(Error::Symbol)?
+                    .bar
+                    .as_ref()
+                    .ok_or(Error::Delisted)?
+                    .close;
+                if matches!(cmd, Command::Buy { .. }) {
+                    let cost = mul(qty, price)?;
+                    if cost > self.cash {
+                        return Err(Error::Funds);
+                    }
+                    let p = &mut self.positions[symbol];
+                    p.qty = total(p.qty, qty)?;
+                    p.basis = total(p.basis, cost)?;
+                    self.cash -= cost;
+                } else {
+                    self.sale(symbol, qty, price)?;
+                }
+                self.trades += 1;
+            }
+        }
+        Ok(())
+    }
+
     fn sale(&mut self, i: usize, qty: i64, price: i64) -> Result<()> {
         let p = &mut self.positions[i];
         if qty > p.qty {
@@ -394,32 +431,7 @@ impl Session {
                 day += 1;
                 a.advance(&self.episode.days[day])?;
             }
-            Command::Buy { symbol, qty } | Command::Sell { symbol, qty } => {
-                if !(1..=MAX).contains(&qty) {
-                    return Err(Error::Quantity);
-                }
-                let price = self.episode.days[day]
-                    .quotes
-                    .get(symbol)
-                    .ok_or(Error::Symbol)?
-                    .bar
-                    .as_ref()
-                    .ok_or(Error::Delisted)?
-                    .close;
-                if matches!(cmd, Command::Buy { .. }) {
-                    let cost = mul(qty, price)?;
-                    if cost > a.cash {
-                        return Err(Error::Funds);
-                    }
-                    let p = &mut a.positions[symbol];
-                    p.qty = total(p.qty, qty)?;
-                    p.basis = total(p.basis, cost)?;
-                    a.cash -= cost;
-                } else {
-                    a.sale(symbol, qty, price)?;
-                }
-                a.trades += 1;
-            }
+            _ => a.trade(cmd, &self.episode.days[day])?,
         }
         let assets = a.equity(&self.episode.days[day])?;
         a.peak = a.peak.max(assets);
