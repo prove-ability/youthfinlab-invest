@@ -66,11 +66,32 @@ fn restore(path: &Path) -> Option<String> {
     Some(log.into())
 }
 
+fn android_files() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("YFL_FILES_DIR") {
+        return Some(PathBuf::from(path));
+    }
+    // Android native translation may isolate the ARM libc environment from ART.
+    // Resolve only this package's private directory for the process profile.
+    #[cfg(target_os = "android")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let uid = fs::metadata("/proc/self").ok()?.uid();
+        let base = PathBuf::from(format!(
+            "/data/user/{}/com.youthfinlab.mobile",
+            uid / 100_000
+        ));
+        if fs::metadata(&base).ok()?.uid() == uid {
+            return Some(base.join("files"));
+        }
+    }
+    None
+}
+
 pub fn file() -> Option<PathBuf> {
     let folder = if cfg!(target_os = "ios") {
         PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support")
     } else {
-        PathBuf::from(std::env::var_os("YFL_FILES_DIR")?)
+        android_files()?
     };
     Some(folder.join("invest-practice-v1.save"))
 }
