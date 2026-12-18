@@ -14,6 +14,7 @@ pub struct Snapshot {
     pub step: usize,
     pub date: i32,
     pub closes: [i32; 2],
+    pub changes: [i32; ROUNDS],
     pub cash: i32,
     pub benchmark: i32,
     pub drawdown: i32,
@@ -29,6 +30,35 @@ impl Snapshot {
             Some((_, a, b)) if b < a => "fall",
             _ => "flat",
         }
+    }
+    pub fn achievement(&self) -> &'static str {
+        if !self.finished() {
+            return "";
+        }
+        if self.cash > self.benchmark && self.cash > CAPITAL {
+            "★ ★ ★   시장의 승부사"
+        } else if self.cash > CAPITAL {
+            "★ ★ ☆   수익 달성"
+        } else if self.cash == CAPITAL {
+            "★ ☆ ☆   원금 지킴이"
+        } else {
+            "★ ☆ ☆   완주 투자자"
+        }
+    }
+    pub fn news(&self) -> String {
+        if self.step == 0 {
+            return "두 기술주의 다음 주 흐름을 예측해 보세요".into();
+        }
+        let r = WEEKS[self.chapter * ROUNDS + self.step];
+        let (a, b) = (r[2] - r[1], r[4] - r[3]);
+        match (a, b) {
+            (1.., 1..) => "두 종목 모두 주간 시가보다 높게 마감",
+            (..=-1, ..=-1) => "두 종목 모두 주간 시가보다 낮게 마감",
+            (0, _) | (_, 0) => "한 종목은 주간 시가와 같은 가격에 마감",
+            _ if a > b => "인텔 상승 · 마이크로소프트 하락",
+            _ => "마이크로소프트 상승 · 인텔 하락",
+        }
+        .into()
     }
     pub fn finished(&self) -> bool {
         self.step == ROUNDS
@@ -46,13 +76,14 @@ pub fn replay(key: &str) -> Result<Snapshot, Error> {
         return Err(Error::Finished);
     }
     let start = chapter * ROUNDS;
+    let mut changes = [0; ROUNDS];
     let mut cash = CAPITAL;
     let mut benchmark = CAPITAL;
     let mut peak = cash;
     let mut drawdown = 0;
     let mut wins = 0;
     let mut last = None;
-    for (&choice, row) in choices.iter().zip(&WEEKS[start + 1..]) {
+    for (i, (&choice, row)) in choices.iter().zip(&WEEKS[start + 1..]).enumerate() {
         let (asset, open, close) = match choice {
             b'i' => (0, row[1], row[2]),
             b'm' => (1, row[3], row[4]),
@@ -62,7 +93,8 @@ pub fn replay(key: &str) -> Result<Snapshot, Error> {
         if open > cash {
             return Err(Error::Funds);
         }
-        cash += close - open;
+        changes[i] = close - open;
+        cash += changes[i];
         benchmark += row[2] - row[1];
         wins += usize::from(close > open);
         peak = peak.max(cash);
@@ -72,6 +104,7 @@ pub fn replay(key: &str) -> Result<Snapshot, Error> {
     let row = WEEKS[start + choices.len()];
     Ok(Snapshot {
         chapter,
+        changes,
         step: choices.len(),
         date: row[0],
         closes: [row[2], row[4]],
@@ -84,7 +117,38 @@ pub fn replay(key: &str) -> Result<Snapshot, Error> {
 }
 /// Static packaging input only. Gameplay consumes the visible snapshot.
 pub fn adapter_data() -> String {
-    format!("const weeks={WEEKS:?};\nconst chapters={TITLES:?};")
+    let news: Vec<_> = (0..4)
+        .flat_map(|n| {
+            (0..=6).map(move |i| replay(&format!("{n}{}", "c".repeat(i))).unwrap().news())
+        })
+        .collect();
+    format!("const weeks={WEEKS:?};\nconst chapters={TITLES:?}, weeklyNews={news:?};")
+}
+/// Validate both episode and content before restoring any choice.
+pub fn checkpoint(key: &str) -> Result<Vec<u8>, Error> {
+    use sha2::{Digest, Sha256};
+    let s = replay(key)?;
+    let mut hash = Sha256::new();
+    hash.update(b"weekly-us-2011-v1");
+    for r in &WEEKS[s.chapter * ROUNDS..=s.chapter * ROUNDS + ROUNDS] {
+        for v in r {
+            hash.update(v.to_le_bytes());
+        }
+    }
+    hash.update(key);
+    let mut out = key.as_bytes().to_vec();
+    out.extend(hash.finalize());
+    Ok(out)
+}
+pub fn recover(slot: &str, data: &[u8]) -> Result<String, Error> {
+    if !(33..=39).contains(&data.len()) {
+        return Err(Error::Corrupt);
+    }
+    let key = std::str::from_utf8(&data[..data.len() - 32]).map_err(|_| Error::Corrupt)?;
+    if slot.len() != 1 || !key.starts_with(slot) || checkpoint(key)? != data {
+        return Err(Error::Corrupt);
+    }
+    Ok(key.to_owned())
 }
 #[cfg(test)]
 mod tests {
@@ -120,6 +184,26 @@ mod tests {
         }
     }
     #[test]
+    fn checkpoint_detects_each_changed_byte_and_mismatched_episode() {
+        let original = checkpoint("1imcimc").unwrap();
+        assert!(recover("0", &original).is_err());
+        for i in 0..original.len() {
+            let mut data = original.clone();
+            data[i] ^= 1;
+            assert!(recover("1", &data).is_err());
+            assert!(recover("1", &original[..i]).is_err());
+        }
+    }
+    #[test]
+    fn news_and_badges_are_based_on_settled_weeks() {
+        assert!(replay("0").unwrap().achievement().is_empty());
+        assert_eq!(replay("0i").unwrap().news(), replay("0c").unwrap().news());
+        assert_eq!(replay("0im").unwrap().event(), "fall");
+        assert_eq!(replay("0cccm").unwrap().event(), "flat");
+        assert!(replay("0cccccc").unwrap().achievement().contains("원금"));
+        assert!(replay("0imiiii").unwrap().achievement().contains("승부사"));
+    }
+    #[test]
     fn exhaustive_paths() {
         for n in 0..4 {
             for mut path in 0..729 {
@@ -137,6 +221,11 @@ mod tests {
                     assert_eq!(s.cash, expected);
                     assert_eq!(s.finished(), t == 6);
                     assert!(s.cash > 0);
+                    assert_eq!(s.changes.iter().sum::<i32>(), s.cash - CAPITAL);
+                    assert!(s.changes[t..].iter().all(|v| *v == 0));
+                    let file = checkpoint(&key).unwrap();
+                    assert_eq!(recover(&key[..1], &file).unwrap(), key);
+                    assert_eq!(s.achievement().is_empty(), t < 6);
                 }
             }
         }

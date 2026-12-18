@@ -9,6 +9,7 @@ use youthfinlab_data::{
 };
 
 thread_local! {
+    static STORE:std::cell::RefCell<Option<std::path::PathBuf>>=const{std::cell::RefCell::new(None)};
     static NATIVE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
     static APP:std::cell::RefCell<IbexAppCarrier>=std::cell::RefCell::new(carrier());
 }
@@ -20,9 +21,9 @@ fn drain(engine: &mut CoreEngine) {
         }
         for call in calls {
             let reply = if NATIVE.get() && call.source.as_str() == "scenario" {
-                Reply::Called(Ok(
-                    youthfinlab_data::native::scenario_answer(&call.args).unwrap()
-                ))
+                Reply::Called(Ok(STORE.with(|path| {
+                    youthfinlab_data::native::weekly(path.borrow().as_deref(), &call.args).unwrap()
+                })))
             } else if NATIVE.get() && call.source.as_str() == "desk" {
                 Reply::Called(Ok(
                     youthfinlab_data::native::answer(None, &call.args).unwrap()
@@ -373,7 +374,10 @@ fn historical_weeks_end_to_end() {
         NATIVE.set(native);
         for width in [320., 390., 430.] {
             let mut e = desktop(width);
-            clicks(&mut e, &["open-a", "submit-desk", "scenarios", "chapter-0"]);
+            clicks(
+                &mut e,
+                &["open-a", "submit-desk", "scenarios", "motion", "chapter-0"],
+            );
             assert_eq!(text(&mut e, "week-date"), "2011.1.7");
             assert_eq!(text(&mut e, "week-intel"), "$20.66");
             tap(&mut e, "pick-i");
@@ -393,4 +397,101 @@ fn historical_weeks_end_to_end() {
         }
     }
     NATIVE.set(false);
+}
+
+fn settle_week(e: &mut CoreEngine) {
+    for _ in 0..19 {
+        elapse(e, 52.);
+    }
+}
+#[test]
+fn weekly_reveal_and_reel() {
+    for native in [false, true] {
+        NATIVE.set(native);
+        let mut e = desktop(390.);
+        clicks(&mut e, &["scenarios", "chapter-0"]);
+        tap(&mut e, "pick-i");
+        assert!(visible(&mut e, "skip-week"));
+        assert!(!visible(&mut e, "pick-m"));
+        assert_eq!(text(&mut e, "week-total"), "•••");
+        elapse(&mut e, 155.);
+        assert_eq!(text(&mut e, "week-total"), "•••");
+        settle_week(&mut e);
+        assert_eq!(text(&mut e, "week-total"), "$100.37");
+        assert_eq!(text(&mut e, "week-cue"), "▲ 수익");
+        clicks(&mut e, &["pick-m", "skip-week"]);
+        assert_eq!(text(&mut e, "week-cue"), "▼ 손실");
+        for _ in 0..4 {
+            press(&mut e, "pick-c");
+            settle_week(&mut e);
+        }
+        assert_eq!(text(&mut e, "week-cue"), "◆ 현금");
+        assert_eq!(text(&mut e, "medal"), "★ ★ ☆   수익 달성");
+        press(&mut e, "replay");
+        settle_week(&mut e);
+        assert_eq!(text(&mut e, "week-total"), "$100.37");
+        assert!(!visible(&mut e, "pick-i"));
+        for _ in 0..6 {
+            elapse(&mut e, 1400.);
+            settle_week(&mut e);
+        }
+        assert_eq!(text(&mut e, "week-total"), "$100.23");
+        assert!(visible(&mut e, "replay"));
+        clicks(
+            &mut e,
+            &["replay", "stop-reel", "reset-week", "cancel-week"],
+        );
+        assert_eq!(text(&mut e, "week-total"), "$100.23");
+        clicks(&mut e, &["reset-week", "confirm-week"]);
+        assert_eq!(text(&mut e, "week-total"), "$100.00");
+    }
+    NATIVE.set(false);
+}
+
+#[test]
+fn weekly_restart_during_reveal_does_not_double_trade() {
+    let dir = std::env::temp_dir().join(format!("weekly-ui-test-{}", std::process::id()));
+    NATIVE.set(true);
+    STORE.with(|path| path.replace(Some(dir.join("practice.save"))));
+    {
+        let mut first = desktop(320.);
+        clicks(&mut first, &["scenarios", "chapter-0"]);
+        tap(&mut first, "pick-i");
+        assert!(visible(&mut first, "skip-week"));
+        assert_eq!(text(&mut first, "week-total"), "•••");
+    }
+    let mut next = desktop(430.);
+    clicks(&mut next, &["scenarios", "chapter-0"]);
+    assert_eq!(text(&mut next, "week-save"), "자동 저장");
+    assert_eq!(text(&mut next, "week-total"), "$100.37");
+    assert!(!visible(&mut next, "skip-week"));
+    clicks(
+        &mut next,
+        &["pick-m", "skip-week", "chapter-list", "chapter-3"],
+    );
+    assert_eq!(text(&mut next, "week-total"), "$100.00");
+    clicks(&mut next, &["chapter-list", "chapter-0"]);
+    assert_eq!(text(&mut next, "week-total"), "$100.23");
+    clicks(
+        &mut next,
+        &["reset-week", "confirm-week", "chapter-list", "chapter-0"],
+    );
+    assert_eq!(text(&mut next, "week-total"), "$100.00");
+    STORE.with(|path| path.replace(None));
+    NATIVE.set(false);
+    let saved = dir.join("invest-weekly-v1-0.save");
+    std::fs::write(&saved, b"truncated").unwrap();
+    STORE.with(|path| path.replace(Some(dir.join("practice.save"))));
+    NATIVE.set(true);
+    let mut corrupted = desktop(390.);
+    clicks(&mut corrupted, &["scenarios", "chapter-0"]);
+    assert!(visible(&mut corrupted, "damaged"));
+    assert!(!visible(&mut corrupted, "pick-i"));
+    assert_eq!(std::fs::read(&saved).unwrap(), b"truncated");
+    clicks(&mut corrupted, &["reset-week", "confirm-week"]);
+    assert!(visible(&mut corrupted, "pick-i"));
+    STORE.with(|path| path.replace(None));
+    NATIVE.set(false);
+    std::fs::remove_file(saved).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }

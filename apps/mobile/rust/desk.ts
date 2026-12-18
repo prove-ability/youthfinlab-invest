@@ -111,7 +111,10 @@ export function desk(key: string, side: string, count: number) {
 }
 
 // Portable Exact preview. Packaged hosts dispatch to Rust scenario_answer.
-export function scenario(key:string) {
+export function scenario(request:string) {
+  const movie=request.charAt(0)==="@";
+  const key=movie?request.slice(1,2+"0123456".indexOf(request.charAt(8))):request.charAt(0)==="~"?request.slice(1):request;
+  const bars=[0,0,0,0,0,0];
   const id = key.charAt(0)==="1"?1:key.charAt(0)==="2"?2:key.charAt(0)==="3"?3:0;
   const step=key.length-1;
   let assets=10000, base=10000, peak=10000, loss=0, hits=0, change=0;
@@ -121,6 +124,7 @@ export function scenario(key:string) {
     const pick=key.charAt(i);
     const a=pick==="i"?row[1]:row[3], b=pick==="i"?row[2]:row[4];
     change=pick==="c"?0:b-a;
+    bars[i-1]=change;
     assets+=change;
     base+=row[2]-row[1];
     peak=Math.max(peak,assets);
@@ -130,9 +134,11 @@ export function scenario(key:string) {
     cue=pick==="c"?"cash":change>0?"rise":change<0?"fall":"flat";
   }
   const row=weeks.at(id*6+step)!;
-  return {request:key,title:chapters.at(id)!,step,done:step===6,
+  return {request,title:chapters.at(id)!,step,done:step===6,
     date:"2011."+Math.floor(row[0]/100)%100+"."+row[0]%100,
     total:dollars(assets),intel:dollars(row[2]),msft:dollars(row[4]),receipt,cue,
     benchmark:dollars(base),draw:dollars(loss),wins:hits+"회",
-    delta:(change<0?"-":change>0?"+":"")+dollars(Math.abs(change))};
+    delta:(change<0?"-":change>0?"+":"")+dollars(Math.abs(change)), history:key, storage:movie?"리플레이":"세션 전용",slot:key.charAt(0),
+    bulletin:weeklyNews.at(id*7+step)!, medal:step<6?"":assets>base&&assets>10000?"★ ★ ★   시장의 승부사":assets>10000?"★ ★ ☆   수익 달성":assets===10000?"★ ☆ ☆   원금 지킴이":"★ ☆ ☆   완주 투자자",
+    b1:bars[0],b2:bars[1],b3:bars[2],b4:bars[3],b5:bars[4],b6:bars[5]};
 }

@@ -7,7 +7,7 @@ ID = "package: name='com.youthfinlab.mobile' versionCode='1'"
 
 
 class Android(unittest.TestCase):
-    def package(self, data=b"ibex", abi="arm64-v8a", native=b"invest-practice-v1.save"):
+    def package(self, data=b"ibex", abi="arm64-v8a", native=b"invest-practice-v1.save invest-weekly-v1"):
         z = ZipFile(io.BytesIO(), "w")
         self.addCleanup(z.close)
         z.writestr(f"lib/{abi}/libexact_android.so", native)
@@ -21,6 +21,10 @@ class Android(unittest.TestCase):
     def test_stock_carrier_has_no_save_bridge(self):
         with self.assertRaisesRegex(ValueError, "save bridge"):
             inspect(self.package(native=b"stock SDK"), ID)
+
+    def test_requires_weekly_storage(self):
+        with self.assertRaisesRegex(ValueError, "save bridge"):
+            inspect(self.package(native=b"invest-practice-v1.save"), ID)
 
     def test_wrong_identity(self):
         for value in ["", ID.replace("mobile", "mobile.debug")]:

@@ -42,13 +42,16 @@ fn save(path: &Path, log: &str, g: &Global) -> io::Result<()> {
     let mut data = log.as_bytes().to_vec();
     data.push(10);
     data.extend(bytes);
-    if fs::read(path).ok().as_ref() == Some(&data) {
+    atomic(path, &data)
+}
+fn atomic(path: &Path, data: &[u8]) -> io::Result<()> {
+    if fs::read(path).ok().as_deref() == Some(data) {
         return Ok(());
     }
     fs::create_dir_all(path.parent().unwrap())?;
     let tmp = path.with_extension("tmp");
     let mut f = fs::File::create(&tmp)?;
-    f.write_all(&data)?;
+    f.write_all(data)?;
     f.sync_all()?;
     drop(f);
     fs::rename(tmp, path)
@@ -248,13 +251,59 @@ pub fn answer(path: Option<&Path>, args: &[u8]) -> Option<Vec<u8>> {
 
 /// Return only the observation known at this decision and the previous settlement.
 pub fn scenario_answer(args: &[u8]) -> Option<Vec<u8>> {
-    use game_engine::scenario::{TITLES, replay};
+    weekly(None, args)
+}
+pub fn weekly(path: Option<&Path>, args: &[u8]) -> Option<Vec<u8>> {
+    use game_engine::scenario::{TITLES, checkpoint, recover, replay};
     let Value::List(args) = Value::from_bytes(args).ok()? else {
         return None;
     };
     let [key] = args.as_slice() else { return None };
-    let key = key.as_str()?;
-    let s = replay(key).ok()?;
+    let request = key.as_str()?;
+    let mut status = if path.is_some() {
+        "자동 저장"
+    } else {
+        "세션 전용"
+    };
+    let mut key = request.trim_start_matches(['~', '@']).to_owned();
+    if !key.is_ascii() || key.is_empty() {
+        return None;
+    }
+    let slot = key[..1].to_string();
+    replay(&slot).ok()?;
+    let target = path.map(|p| p.with_file_name(format!("invest-weekly-v1-{slot}.save")));
+    if request.starts_with('~') {
+        if request.len() != 2 {
+            return None;
+        }
+        if let Some(p) = &target {
+            match fs::read(p) {
+                Ok(data) => match recover(&slot, &data) {
+                    Ok(saved) => key = saved,
+                    Err(_) => status = "복구 실패",
+                },
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => status = "복구 실패",
+            }
+        }
+    } else if request.starts_with('@') {
+        if request.len() != 9 || key.len() != 8 {
+            return None;
+        }
+        let frame = key.pop()?.to_digit(10)? as usize;
+        replay(&key).ok()?;
+        if frame > 6 {
+            return None;
+        }
+        key.truncate(frame + 1);
+        status = "리플레이";
+    } else {
+        let data = checkpoint(&key).ok()?;
+        if target.as_ref().is_some_and(|p| atomic(p, &data).is_err()) {
+            status = "저장 실패";
+        }
+    }
+    let s = replay(&key).ok()?;
     let date = s.date;
     let receipt = match s.last {
         None => "첫 주의 종가를 확인하세요".to_string(),
@@ -267,8 +316,8 @@ pub fn scenario_answer(args: &[u8]) -> Option<Vec<u8>> {
         ),
     };
     let delta = s.last.map_or(0, |(_, a, b)| b - a);
-    let fields = vec![
-        Value::str(key),
+    let mut fields = vec![
+        Value::str(request),
         Value::str(TITLES[s.chapter]),
         Value::Number(s.step as f64),
         Value::Bool(s.finished()),
@@ -298,5 +347,13 @@ pub fn scenario_answer(args: &[u8]) -> Option<Vec<u8>> {
             usd(delta.abs().into())
         )),
     ];
+    fields.extend([
+        Value::from(key),
+        Value::str(status),
+        Value::from(slot),
+        Value::from(s.news()),
+        Value::str(s.achievement()),
+    ]);
+    fields.extend(s.changes.map(|v| Value::Number(v as f64)));
     Some(Value::record(fields).to_bytes())
 }

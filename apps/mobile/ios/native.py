@@ -44,7 +44,7 @@ mod yfl {
     bridge = """
         #[cfg(any(target_os="ios",target_os="android"))]
         if source_name == "scenario" {
-            if let Some(result) = yfl::invest::scenario_answer(args_bytes) {
+            if let Some(result) = yfl::invest::weekly(yfl::invest::file().as_deref(), args_bytes) {
                 return Ok((result, false));
             }
         }

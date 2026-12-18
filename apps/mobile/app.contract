@@ -56,6 +56,17 @@ type Chapter = {
   draw: string,
   wins: string,
   delta: string,
+  history: string,
+  storage: string,
+  slot: string,
+  bulletin: string,
+  medal: string,
+  b1: number,
+  b2: number,
+  b3: number,
+  b4: number,
+  b5: number,
+  b6: number,
 }
 
 type Desk = {
@@ -160,12 +171,26 @@ component App:
   state units = 1
   state toast = ""
   state played = ""
-  state picks = "0"
+  state picks = "~0"
+  state frame = 0
+  state reel = 0
+  state archive = ""
+  state instant = false
+  state resetting = false
+  derive watching = archive != ""
+  derive revealing = frame > 0
+  derive progress = frame == 0 ? 1 : (frame <= 3 ? 0 : min(1, (frame - 3) / 10))
+  derive ease = 1 - (1 - progress) * (1 - progress)
+  derive waiting = frame > 0 && frame < 13
+  derive downWeek = week.cue == "fall"
+  derive upWeek = week.cue == "rise"
+  derive cashWeek = week.cue == "cash"
+  derive cap = max(40, max(max(week.b6, 0 - week.b6), max(max(week.b5, 0 - week.b5), max(max(week.b4, 0 - week.b4), max(max(week.b3, 0 - week.b3), max(max(week.b2, 0 - week.b2), max(max(week.b1, 0 - week.b1), 0)))))))
+  derive tint = downWeek ? "light-dark(#FF9B91, #FFABA4)" : upWeek ? "light-dark(#61EDCA, #6CF6D3)" : "light-dark(#E3C887, #F6D598)"
   resource week = scenario(picks) as shape Chapter
   derive chapterMenu = page == "chapters"
   derive weeklyScreen = page == "weekly"
   derive weeklyReady = week.request == picks
-  derive weeklyCue = `${picks}:${week.cue}`
   resource book = desk(journey, mode, units) as shape Desk
   derive fresh = book.request == `${journey}:${mode}:${units}`
   derive money = mode == "x" || mode == "X"
@@ -242,16 +267,59 @@ component App:
     after(300, ready)
   action chapter(id: string):
     if !transitioning:
-      picks = id
+      picks = `~${id}`
+      frame = 0
+      archive = ""
+      resetting = false
       page = "weekly"
       transitioning = true
   action investWeek(stock: string):
-    if !transitioning && page == "weekly" && weeklyReady && !week.done:
-      picks = `${picks}${stock}`
+    if !transitioning && weeklyScreen && weeklyReady && week.storage != "복구 실패" && !week.done && !revealing && !watching && !resetting:
+      picks = `${week.history}${stock}`
+      frame = instant ? 0 : 1
+      transitioning = true
+  action advanceFrame:
+    frame = frame >= 18 ? 0 : frame + 1
+  task sweep when revealing && weeklyReady && weeklyScreen key=frame:
+    after(48, advanceFrame)
+  action finishReveal:
+    frame = 0
+  action motion:
+    instant = !instant
+  action replayWeeks:
+    if weeklyReady && week.done && !watching && !revealing:
+      archive = week.history
+      reel = 1
+      picks = `@${week.history}1`
+      frame = instant ? 0 : 1
+  action roll:
+    if reel < 6:
+      picks = `@${archive}${reel + 1}`
+      reel = reel + 1
+      frame = instant ? 0 : 1
+    else:
+      archive = ""
+  task movie when watching && weeklyReady && !revealing && weeklyScreen key=reel:
+    after(1350, roll)
+  action stopMovie:
+    picks = `@${archive}6`
+    archive = ""
+    frame = 0
+  action askReset:
+    resetting = true
+  action cancelReset:
+    resetting = false
+  action resetWeek:
+    if resetting && weeklyReady && !watching:
+      picks = week.slot
+      resetting = false
       transitioning = true
   action go(destination: string):
     if !transitioning:
       page = destination
+      frame = 0
+      archive = ""
+      resetting = false
       transitioning = true
       pulse = 0
       notice = ""
@@ -519,6 +587,8 @@ component App:
               text "미국 기술주에 투자한다면?" class=Heading
               text "2011년 미국 시장  ·  실제 주간 시세" class=Jade
               text "각 회차는 100달러로 시작해요. 매주 한 종목을 고르면 다음 주 시가에 1주 매수하고 그 주 종가에 매도해요. 현금으로 기다려도 좋아요." class=Quiet
+              button press=motion padding=8 testId="motion":
+                text (instant ? "연출 생략 중  ·  애니메이션 켜기" : "애니메이션 켜짐  ·  연출 생략하기") class=Jade
               button press=chapter("0") class=Light testId="chapter-0":
                 row class=Pair:
                   text "01.07    연초의 기술주" font-weight=700
@@ -535,42 +605,119 @@ component App:
                 row class=Pair:
                   text "05.13    초여름의 선택" font-weight=700
                   text "6주  ›" class=Jade
-              text "달러 기준 가격 손익만 반영해요. 배당·수수료·세금은 제외해요. 회차를 선택하면 처음부터 시작하며 앱 종료 시 이 모드의 기록은 사라져요." class=Quiet
+              text "달러 기준 가격 손익만 반영해요. 배당·수수료·세금은 제외해요. 설치형 앱은 회차별로 자동 저장해요. 같은 회차를 누르면 이어서 진행해요." class=Quiet
               text "Michael Brown (2013) · Dow Jones Index, UCI\nhttps://doi.org/10.24432/C5788V\nINTC·MSFT 주간 시가와 종가 발췌 및 센트 변환\nCC BY 4.0 · https://creativecommons.org/licenses/by/4.0/" class=Quiet
             elif weeklyScreen:
               column gap=10 padding=18 border-radius=24 background-color="light-dark(#112545, #182D4D)":
                 row class=Pair:
                   text week.title class=Moon
                   text week.date class=Moon testId="week-date"
-                text week.total class=White font-size=32 testId="week-total"
                 row class=Pair:
-                  text week.receipt class=Moon testId="week-fill"
-                  text week.delta class=White
-              row class=Pair:
-                text (week.done ? "투자 리포트" : "이번 주 종가") class=Heading testId="week-heading"
-                text `${week.step} / 6` class=Jade
-              if week.done:
-                column class=Card:
-                  text "매주 인텔을 선택했다면" class=Quiet
-                  text week.benchmark class=Heading testId="week-base"
-                  row class=Pair:
-                    text "수익이 난 주" class=Quiet
-                    text week.wins font-weight=700
-                  row class=Pair:
-                    text "고점 대비 최대 하락액" class=Quiet
-                    text week.draw font-weight=700
-              else:
-                text "다음 주 시가에 1주 매수하고 종가에 팔아요." class=Quiet
-                button press=investWeek("i") class=Light testId="pick-i":
-                  row class=Pair:
-                    text "인텔  ·  INTC" font-weight=700
-                    text week.intel class=Jade testId="week-intel"
-                button press=investWeek("m") class=Light testId="pick-m":
-                  row class=Pair:
-                    text "마이크로소프트  ·  MSFT" font-weight=700
-                    text week.msft class=Jade
-                button press=investWeek("c") class=Primary testId="pick-c":
-                  text "현금으로 한 주 기다리기" class=CTA
+                  text (waiting ? "•••" : week.total) class=White font-size=28 testId="week-total"
+                  text (watching ? "▶ 다시 보기" : week.storage == "리플레이" ? "재생 종료" : week.storage) class=Moon testId="week-save"
+                row class=Pair:
+                  text "주간 손익  ·  USD" class=Moon
+                  text (waiting ? "시세 공개 중" : week.step == 0 ? "시작" : upWeek ? "▲ 수익" : downWeek ? "▼ 손실" : cashWeek ? "◆ 현금" : "━ 보합") color=tint font-weight=700 testId="week-cue"
+                row gap=9 height=124 testId="profit-chart":
+                  column flex=1 gap=0:
+                    column height=(49 - max(0, week.b1) * (week.step == 1 ? ease : 1) * 47 / cap)
+                    column height=(max(0, week.b1) * (week.step == 1 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                    column height=2 background-color=(week.step < 1 ? "light-dark(#3E5574, #486587)" : week.b1 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                    column height=(max(0, 0 - week.b1) * (week.step == 1 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                    column height=(52 - max(0, 0 - week.b1) * (week.step == 1 ? ease : 1) * 47 / cap)
+                    text "1주" text-align="center" font-size=12 color=(week.step == 1 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                  column flex=1 gap=0:
+                    column height=(49 - max(0, week.b2) * (week.step == 2 ? ease : 1) * 47 / cap)
+                    column height=(max(0, week.b2) * (week.step == 2 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                    column height=2 background-color=(week.step < 2 ? "light-dark(#3E5574, #486587)" : week.b2 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                    column height=(max(0, 0 - week.b2) * (week.step == 2 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                    column height=(52 - max(0, 0 - week.b2) * (week.step == 2 ? ease : 1) * 47 / cap)
+                    text "2주" text-align="center" font-size=12 color=(week.step == 2 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                  column flex=1 gap=0:
+                    column height=(49 - max(0, week.b3) * (week.step == 3 ? ease : 1) * 47 / cap)
+                    column height=(max(0, week.b3) * (week.step == 3 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                    column height=2 background-color=(week.step < 3 ? "light-dark(#3E5574, #486587)" : week.b3 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                    column height=(max(0, 0 - week.b3) * (week.step == 3 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                    column height=(52 - max(0, 0 - week.b3) * (week.step == 3 ? ease : 1) * 47 / cap)
+                    text "3주" text-align="center" font-size=12 color=(week.step == 3 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                  column flex=1 gap=0:
+                    column height=(49 - max(0, week.b4) * (week.step == 4 ? ease : 1) * 47 / cap)
+                    column height=(max(0, week.b4) * (week.step == 4 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                    column height=2 background-color=(week.step < 4 ? "light-dark(#3E5574, #486587)" : week.b4 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                    column height=(max(0, 0 - week.b4) * (week.step == 4 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                    column height=(52 - max(0, 0 - week.b4) * (week.step == 4 ? ease : 1) * 47 / cap)
+                    text "4주" text-align="center" font-size=12 color=(week.step == 4 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                  column flex=1 gap=0:
+                    column height=(49 - max(0, week.b5) * (week.step == 5 ? ease : 1) * 47 / cap)
+                    column height=(max(0, week.b5) * (week.step == 5 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                    column height=2 background-color=(week.step < 5 ? "light-dark(#3E5574, #486587)" : week.b5 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                    column height=(max(0, 0 - week.b5) * (week.step == 5 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                    column height=(52 - max(0, 0 - week.b5) * (week.step == 5 ? ease : 1) * 47 / cap)
+                    text "5주" text-align="center" font-size=12 color=(week.step == 5 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                  column flex=1 gap=0:
+                    column height=(49 - max(0, week.b6) * (week.step == 6 ? ease : 1) * 47 / cap)
+                    column height=(max(0, week.b6) * (week.step == 6 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#49E3BD, #6CF6D3)"
+                    column height=2 background-color=(week.step < 6 ? "light-dark(#3E5574, #486587)" : week.b6 == 0 ? "light-dark(#F8CF78, #FADD94)" : "light-dark(#95B0CC, #AAC6DB)")
+                    column height=(max(0, 0 - week.b6) * (week.step == 6 ? ease : 1) * 47 / cap) border-radius=4 background-color="light-dark(#FF8D86, #FFADA7)"
+                    column height=(52 - max(0, 0 - week.b6) * (week.step == 6 ? ease : 1) * 47 / cap)
+                    text "6주" text-align="center" font-size=12 color=(week.step == 6 ? "light-dark(#FFFFFF, #F3FFFA)" : "light-dark(#ADC2DC, #BAD1EB)")
+                row height=3 gap=0:
+                  column flex=(1 + (week.step == 0 ? 0 : (week.step - 1 + progress) * 100)) border-radius=2 background-color=tint
+                  column flex=(1 + (week.step == 0 ? 600 : (7 - week.step - progress) * 100)) background-color="light-dark(#304769, #425C7D)"
+                row class=Pair:
+                  text (waiting ? (frame <= 3 ? "새로운 한 주" : upWeek ? "↗  시가보다 높게 마감" : downWeek ? "↘  시가보다 낮게 마감" : cashWeek ? "현금으로 관망 중" : "시가로 돌아왔어요") : week.receipt) class=Moon testId="week-fill"
+                  text (waiting ? "···" : week.delta) font-size=(frame >= 13 && frame < 16 ? 20 : 15) font-weight=700 color=tint testId="week-change"
+              if revealing:
+                button press=finishReveal class=Light testId="skip-week":
+                  text "결과 바로 보기" text-align="center" class=Jade
+              elif watching:
+                text week.bulletin class=Quiet
+              elif resetting:
+                text "이 회차의 기록을 지울까요?" class=Heading
+                button press=resetWeek class=Primary testId="confirm-week":
+                  text "지우고 처음부터" class=CTA
+                button press=cancelReset class=Light testId="cancel-week":
+                  text "취소" text-align="center"
+              elif weeklyReady && week.storage == "복구 실패":
+                text "저장된 회차를 읽을 수 없어요. 초기화하면 이 회차의 기록이 삭제돼요." class=Quiet testId="damaged"
+              elif weeklyReady:
+                text week.bulletin class=Quiet testId="week-news"
+                row class=Pair:
+                  text (week.done ? "투자 리포트" : "이번 주 종가") class=Heading testId="week-heading"
+                  text `${week.step} / 6` class=Jade
+                if week.done:
+                  column class=Card:
+                    text "매주 인텔을 선택했다면" class=Quiet
+                    text week.benchmark class=Heading testId="week-base"
+                    row class=Pair:
+                      text "수익이 난 주" class=Quiet
+                      text week.wins font-weight=700
+                    row class=Pair:
+                      text "고점 대비 최대 하락액" class=Quiet
+                      text week.draw font-weight=700
+                else:
+                  text "다음 주 시가에 1주 매수하고 종가에 팔아요." class=Quiet
+                  button press=investWeek("i") class=Light testId="pick-i":
+                    row class=Pair:
+                      text "인텔  ·  INTC" font-weight=700
+                      text week.intel class=Jade testId="week-intel"
+                  button press=investWeek("m") class=Light testId="pick-m":
+                    row class=Pair:
+                      text "마이크로소프트  ·  MSFT" font-weight=700
+                      text week.msft class=Jade
+                  button press=investWeek("c") class=Primary testId="pick-c":
+                    text "현금으로 한 주 기다리기" class=CTA
+              if watching:
+                button press=stopMovie class=Primary testId="stop-reel":
+                  text "리포트로 돌아가기" class=CTA
+              elif weeklyReady && !revealing && !resetting:
+                if week.done:
+                  text week.medal class=Jade text-align="center" testId="medal"
+                  button press=replayWeeks class=Primary testId="replay":
+                    text "▶  6주 다시 보기" class=CTA
+                if week.step > 0 || week.storage == "복구 실패":
+                  button press=askReset padding=10 testId="reset-week":
+                    text "이 회차 초기화" class=Quiet text-align="center"
               button press=go("chapters") padding=12 testId="chapter-list":
                 text "다른 회차 선택하기  ›" class=Jade text-align="center"
             elif page == "home":

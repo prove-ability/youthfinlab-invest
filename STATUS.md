@@ -28,3 +28,8 @@
 - Weekly scenarios → historical source. Four independent six-decision paths use next-week open to close. USD session only. Avoid future labels and isolate practice saves.
 - Mobile → scenario replay. Exact initially flagged state navigation once. Named screen predicates resolved strict checks. Local 92 Rust tests including exhaustive 2,916 terminal paths, 27 Python tests, clean Clippy. 20 tests repeated against extracted APK bytecode. Next check emulator flows and Apple host. Self-review.
 - Device evidence b7e3ef3 → Android API 34, test key. One signature conflict resolved by reinstall on the disposable AVD. System UI stalled during software boot and an early tap was missed. After relaunch, chapter 0 with imcccc reached 2011-02-18 and matched Rust ($100.23, benchmark $101.25, drawdown $0.14). Linux 50298223790 and Mac 50298223196 passed including simulator home and unsigned device packaging. No iOS trade walkthrough or store upload. Next check a physical device and review more licensed periods.
+
+# Phase 3.5
+- Weekly checkpoint → scenario. Versioned SHA-256 over selected source window and choices, atomic private files per chapter. Restore by replay, explicit reset after corruption, independent practice save.
+- Reveal → checkpoint. The Exact clock drives the signed weekly chart after Rust settlement. Separate read-only recap requests, optional skip, weekly summaries and completion ratings. Session-only portable preview.
+- Evidence → 97 Rust including all paths, clock, resume, corruption and replay, 28 Python, strict Exact and Clippy passed. 23 mobile checks repeated against packaged Ibex. Next validate native hosts. Self-review.

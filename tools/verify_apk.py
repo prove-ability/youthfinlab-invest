@@ -18,7 +18,8 @@ def inspect(package, badging):
         raise ValueError("Missing arm64 library")
     # Detect accidental packaging with the stock session-only Exact carrier.
     lib = "lib/arm64-v8a/libexact_android.so"
-    if names.count(lib) != 1 or b"invest-practice-v1.save" not in package.read(lib):
+    binary = package.read(lib) if names.count(lib) == 1 else b""
+    if not all(marker in binary for marker in (b"invest-practice-v1.save", b"invest-weekly-v1")):
         raise ValueError("Missing mobile Rust save bridge")
     if names.count("assets/app.ibc") != 1 or not package.getinfo("assets/app.ibc").file_size:
         raise ValueError("Expected one nonempty app.ibc")

@@ -265,23 +265,60 @@ fn weekly_response_matches_native() {
         for choices in ["iiiiii", "mmmmmm", "cccccc", "icmmci", "mcimic"] {
             for len in 0..=6 {
                 let key = format!("{n}{}", &choices[..len]);
-                let args = Value::list(vec![Value::str(&key)]).to_bytes();
-                let Reply::Called(Ok(b)) = app.call_reply("scenario", &args) else {
-                    panic!("{key}")
-                };
-                let a = youthfinlab_data::native::scenario_answer(&args).unwrap();
-                assert_eq!(
-                    Value::from_bytes(&a).unwrap(),
-                    Value::from_bytes(&b).unwrap(),
-                    "{key}"
-                );
+                for key in [key, format!("@{n}{choices}{len}"), format!("~{n}")] {
+                    let args = Value::list(vec![Value::str(&key)]).to_bytes();
+                    let Reply::Called(Ok(b)) = app.call_reply("scenario", &args) else {
+                        panic!("{key}")
+                    };
+                    let a = youthfinlab_data::native::scenario_answer(&args).unwrap();
+                    assert_eq!(
+                        Value::from_bytes(&a).unwrap(),
+                        Value::from_bytes(&b).unwrap(),
+                        "{key}"
+                    );
+                }
             }
         }
     }
-    for s in ["4", "0x", "1ccccccc"] {
+    for s in ["~5", "~0i", "@0imcccc7", "@0imxccc1", "4", "0x", "1ccccccc"] {
         assert!(
             youthfinlab_data::native::scenario_answer(&Value::list(vec![Value::str(s)]).to_bytes())
                 .is_none()
         );
     }
+}
+
+#[test]
+fn weekly_cold_start_isolated_corruption_and_read_only_movie() {
+    use youthfinlab_data::native::weekly;
+    let dir = std::env::temp_dir().join(format!("invest-weekly-test-{}", std::process::id()));
+    let path = dir.join("practice.save");
+    let show = |s: &str| {
+        let b = weekly(Some(&path), &Value::list(vec![Value::str(s)]).to_bytes()).unwrap();
+        let Value::Record(fields) = Value::from_bytes(&b).unwrap() else {
+            panic!()
+        };
+        fields
+    };
+    assert_eq!(show("~0")[14].as_str(), Some("0"));
+    let before = show("0im");
+    assert_eq!(&show("~0")[1..], &before[1..]);
+    show("1mm");
+    let end = show("0imcccc");
+    for i in 0..=6 {
+        let r = show(&format!("@0imcccc{i}"));
+        assert_eq!(r[14].as_str(), Some(&"0imcccc"[..i + 1]));
+        assert_eq!(&show("~0")[1..], &end[1..]);
+    }
+    show("0");
+    assert_eq!(show("~0")[14].as_str(), Some("0"));
+    assert_eq!(show("~1")[14].as_str(), Some("1mm"));
+    let save = dir.join("invest-weekly-v1-1.save");
+    std::fs::write(&save, b"bad").unwrap();
+    assert_eq!(show("~1")[15].as_str(), Some("복구 실패"));
+    assert_eq!(std::fs::read(&save).unwrap(), b"bad");
+    assert!(!path.exists());
+    std::fs::remove_file(save).unwrap();
+    std::fs::remove_file(dir.join("invest-weekly-v1-0.save")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }
