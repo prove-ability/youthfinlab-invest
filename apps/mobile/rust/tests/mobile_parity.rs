@@ -91,3 +91,169 @@ fn order_and_chart_match_for_every_stock_day_and_side() {
         }
     }
 }
+#[path = "../src/flow.rs"]
+mod flow;
+
+fn fields(runtime: &mut IbexAppCarrier, log: &str, code: u8, n: i64) -> Vec<Value> {
+    let args = Value::list(vec![
+        Value::str(log),
+        Value::from((code as char).to_string()),
+        Value::Number(n as f64),
+    ])
+    .to_bytes();
+    let reply = runtime.call_reply("desk", &args);
+    let Reply::Called(Ok(bytes)) = reply else {
+        panic!("invalid reply {reply:?} for {log}")
+    };
+    let Value::Record(fields) = Value::from_bytes(&bytes).unwrap() else {
+        panic!("bad shape")
+    };
+    fields.to_vec()
+}
+#[test]
+fn generated_global_receipts_and_previews_match_rust() {
+    use youthfinlab_data::{desk, won};
+    let mut app = carrier();
+    for seed in 0..16 {
+        let mut log = String::new();
+        let mut game = desk::session();
+        for step in 0..12 {
+            for j in 0..6 {
+                let code = b"abABxX"[(j + seed + step) % 6];
+                let n = ((step + seed * 3 + j) % 9 + 1) as i64;
+                let values = fields(&mut app, &log, code, n);
+                let text = |i: usize| values[i].as_str().unwrap();
+                let r = game.report();
+                for (i, v) in [
+                    (5, r.assets),
+                    (6, r.assets - 100000),
+                    (8, r.won),
+                    (23, r.kr_stock),
+                    (24, r.us_stock),
+                    (25, r.fx_gain),
+                    (26, r.dividends),
+                    (27, -r.fees),
+                    (28, -r.rounding_loss),
+                ] {
+                    assert_eq!(text(i), won(v), "field {i} {log}");
+                }
+                assert_eq!(text(9), format!("${:.2}", r.cents as f64 / 100.));
+                let cmd = desk::instruction(&game, code, n).unwrap();
+                let preview = game.preview(cmd);
+                assert_eq!(
+                    text(31).is_empty(),
+                    preview.is_ok(),
+                    "{} {log}",
+                    code as char
+                );
+                if let Ok(next) = preview {
+                    assert_eq!(
+                        text(35),
+                        format!("{}  ·  ${:.2}", won(next.won), next.cents as f64 / 100.)
+                    );
+                    assert_eq!(text(34), won(next.fees - r.fees));
+                    if j % 2 == seed % 2 {
+                        game.apply(cmd).unwrap();
+                        log = format!("{log}{}{n}", code as char);
+                        assert_eq!(text(36), log);
+                    }
+                }
+            }
+            if step < 11 {
+                game.apply(youthfinlab_data::game::timeline::global::Order::Next)
+                    .unwrap();
+                log.push_str("n1");
+            }
+        }
+        assert_eq!(desk::replay(&log).unwrap().report(), game.report());
+    }
+}
+#[test]
+fn mobile_tape_matches_all_pinned_dates() {
+    use youthfinlab_data::desk;
+    let Some(file) = std::env::var_os("YFL_FED") else {
+        return;
+    };
+    let rates =
+        youthfinlab_data::game::timeline::fx::Rates::federal_reserve(&std::fs::read(file).unwrap())
+            .unwrap();
+    for (date, rate) in desk::OBS {
+        assert_eq!(
+            rates
+                .at(date, youthfinlab_data::game::timeline::Currency::USD)
+                .unwrap()
+                .rate,
+            rate
+        );
+    }
+}
+
+fn native_view(path: Option<&std::path::Path>, log: &str, code: u8, n: i64) -> Vec<Value> {
+    let args = Value::list(vec![
+        Value::str(log),
+        Value::from((code as char).to_string()),
+        Value::Number(n as f64),
+    ])
+    .to_bytes();
+    let result = youthfinlab_data::native::answer(path, &args).unwrap();
+    let Value::Record(record) = Value::from_bytes(&result).unwrap() else {
+        panic!("invalid view")
+    };
+    record.to_vec()
+}
+#[test]
+fn native_cold_start_reset_and_corruption() {
+    let dir = std::env::temp_dir().join(format!(
+        "invest-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("game.save");
+    let show = |log: &str| native_view(Some(&path), log, b'a', 1);
+    assert_eq!(show("~")[37].as_str(), Some(""));
+    assert!(!path.exists());
+    let log = "a2n1a3n1n1";
+    let open = show(log);
+    assert_eq!(open[38].as_str(), Some("자동 저장"));
+    let restored = show("~");
+    assert_eq!(&open[1..], &restored[1..]);
+    assert_eq!(restored[36].as_str(), Some("a2n1a3n1n1a1"));
+    std::fs::write(&path, b"a3\ncorrupt").unwrap();
+    assert_eq!(show("~")[38].as_str(), Some("복구 실패"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"a3\ncorrupt");
+    show("");
+    assert_eq!(show("~")[37].as_str(), Some(""));
+    assert_eq!(
+        native_view(Some(&path.join("bad")), "a1", b'a', 1)[38].as_str(),
+        Some("저장 실패")
+    );
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+#[test]
+fn native_and_ibex_have_same_abi_for_both_markets() {
+    let mut runtime = carrier();
+    let mut log = String::new();
+    for step in 0..12 {
+        for code in *b"abABxX" {
+            for n in [1, 3, 9] {
+                let a = native_view(None, &log, code, n);
+                let b = fields(&mut runtime, &log, code, n);
+                assert_eq!(a, b, "step={step} code={code} n={n}");
+            }
+        }
+        if step == 0 {
+            log.push_str("a2b1x1")
+        }
+        if step == 1 {
+            log.push_str("a3b1")
+        }
+        if step != 11 {
+            log.push_str("n1")
+        }
+    }
+}

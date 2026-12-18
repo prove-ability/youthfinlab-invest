@@ -41,6 +41,66 @@ type Ticket = {
   h7: number,
 }
 
+type Desk = {
+  request: string,
+  step: number,
+  us: bool,
+  done: bool,
+  stamp: string,
+  total: string,
+  gain: string,
+  percent: string,
+  cash: string,
+  usd: string,
+  rate: string,
+  chart: number,
+  eventKey: string,
+  story: string,
+  pa: string,
+  pb: string,
+  qa: string,
+  qb: string,
+  gone: bool,
+  titleA: string,
+  titleB: string,
+  krHold: string,
+  usHold: string,
+  domestic: string,
+  foreign: string,
+  fx: string,
+  income: string,
+  fees: string,
+  rounding: string,
+  draw: string,
+  trades: string,
+  issue: string,
+  amount: string,
+  funding: string,
+  charge: string,
+  remaining: string,
+  receipt: string,
+  history: string,
+  storage: string,
+}
+
+style Jade:
+  color="light-dark(#00745E, #78E6C8)"
+  font-size=14
+  font-weight=700
+
+style Moon:
+  font-size=14
+  color="light-dark(#BECFEA, #CBD8F0)"
+
+style White:
+  font-weight=700
+  color="light-dark(#FFFFFF, #F7FAFF)"
+
+style Dock:
+  padding=14
+  gap=10
+  background-color="light-dark(#FFFFFF, #1B263D)"
+
 style Card:
   padding=16
   gap=12
@@ -78,8 +138,22 @@ style Pair:
   gap=6
 
 component App:
+  state journey = "~"
+  state mode = "a"
+  state units = 1
+  state toast = ""
+  state played = ""
+  resource book = desk(journey, mode, units) as shape Desk
+  derive fresh = book.request == `${journey}:${mode}:${units}`
+  derive money = mode == "x" || mode == "X"
+  derive secondName = mode == "b" || mode == "B"
+  derive outflow = mode == "X" || mode == "A" || mode == "B"
+  derive cueId = `${book.step}:${book.eventKey}`
   state events = ""
   state page = "home"
+  derive orderSheet = page == "deal"
+  derive closeSheet = page == "bulletin"
+  derive restartSheet = page == "erase"
   state transitioning = false
   state stock = 0
   state selling = false
@@ -92,6 +166,45 @@ component App:
   resource market = portfolio(events) as shape Portfolio
   resource order = ticket(events, code, lots, point) as shape Ticket
   derive current = order.request == `${events}:${code}:${lots}:${point}`
+  action selectOrder(kind: string):
+    if !transitioning && page == "home" && !book.done && fresh:
+      mode = kind
+      units = 1
+      page = "deal"
+      toast = ""
+      transitioning = true
+  action switchDesk(kind: string):
+    mode = kind
+    units = 1
+  action sizeDesk(delta: number):
+    units = max(1, min(9, units + delta))
+  action submitDesk:
+    if !transitioning && page == "deal" && fresh && !book.done && book.issue == "":
+      toast = money ? "환전을 완료했어요" : (outflow ? "매도 체결" : "매수 체결")
+      journey = book.receipt
+      page = "home"
+      transitioning = true
+  action nextClose:
+    if !transitioning && page == "home" && fresh && !book.done:
+      played = cueId
+      journey = `${book.history}n1`
+      toast = ""
+      page = "bulletin"
+      transitioning = true
+  action resumeDesk:
+    if !transitioning && page == "bulletin" && fresh:
+      played = cueId
+      page = "home"
+      transitioning = true
+  action clearDesk:
+    if !transitioning && page == "erase":
+      journey = ""
+      mode = "a"
+      units = 1
+      toast = ""
+      played = ""
+      page = "home"
+      transitioning = true
   action grow:
     pulse = 2
   action settle:
@@ -110,6 +223,7 @@ component App:
       transitioning = true
       pulse = 0
       notice = ""
+      toast = ""
   action openStock(id: number):
     if !transitioning && page == "market":
       stock = id
@@ -157,6 +271,9 @@ component App:
         if page == "trade" || page == "reason":
           button press=go("market") testId="back" padding=12:
             text "‹  시장" font-weight=600 color="-exact-label"
+        elif page == "market":
+          button press=go("home") padding=12 testId="exit-practice":
+            text "‹  타임머신" class=Jade
         else:
           row gap=8 align-items="center":
             row gap=3 align-items="flex-end" padding=6 border-radius=9 background-color="light-dark(#314FCA, #3859CE)":
@@ -164,8 +281,100 @@ component App:
               column width=4 height=12 background-color="light-dark(#FFFFFF, #F0F4FF)" border-radius=2
               column width=4 height=17 background-color="light-dark(#FFFFFF, #F0F4FF)" border-radius=2
             text "유스핀랩" class=Heading
-        text (page == "home" ? "모의투자" : market.stage) class=Quiet
-      if page == "trade":
+        text (page == "home" || page == "deal" || page == "bulletin" || page == "erase" ? "투자 타임머신" : market.stage) class=Jade
+      if orderSheet:
+        scroll flex=1 min-height=0 width="100%":
+          column padding=16 gap=16:
+            column class=Card:
+              text (money ? "달러 환전" : (secondName ? book.titleB : book.titleA)) class=Heading
+              text (money ? book.rate : (secondName ? book.pb : book.pa)) font-size=(money ? 18 : 24) font-weight=700
+              text (money ? "미 연준 뉴욕 정오 기준  ·  수수료 0.10%" : (book.us ? "미국 종가  ·  부족한 달러는 자동 환전" : "한국 종가  ·  원화 주문")) class=Quiet
+              if !money && book.step >= 2 && (!secondName || !book.gone):
+                column padding=10 gap=6 border-radius=16 background-color="light-dark(#112545, #182D4D)":
+                  if book.step >= 2 && book.step < 4 && !secondName:
+                    image "assets/stock10.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-1-0"
+                  if book.step >= 2 && book.step < 4 && secondName:
+                    image "assets/stock11.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-1-1"
+                  if book.step >= 4 && book.step < 6 && !secondName:
+                    image "assets/stock20.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-2-0"
+                  if book.step >= 4 && book.step < 6 && secondName:
+                    image "assets/stock21.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-2-1"
+                  if book.step >= 6 && book.step < 8 && !secondName:
+                    image "assets/stock30.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-3-0"
+                  if book.step >= 6 && book.step < 8 && secondName:
+                    image "assets/stock31.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-3-1"
+                  if book.step >= 8 && book.step < 10 && !secondName:
+                    image "assets/stock40.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-4-0"
+                  if book.step >= 10 && book.step < 12 && !secondName:
+                    image "assets/stock50.png" width="100%" height=88 object-fit="fill" aria-label="현재까지의 종가 추이" testId="path-5-0"
+                  text (secondName ? "3.07부터  ·  일별 종가" : "3.07부터  ·  주식분할 반영") class=Moon
+              if !money:
+                text (secondName ? `보유 ${book.qb}` : `보유 ${book.qa}`) class=Quiet
+              row gap=8:
+                button press=switchDesk(money ? "x" : (secondName ? "b" : "a")) flex=1 padding=14 border-radius=14 background-color=(outflow ? "light-dark(#EDF1F8, #304058)" : "light-dark(#BDF5E6, #155449)") testId="side-buy":
+                  text (money ? "달러 사기" : "매수") font-weight=700 text-align="center"
+                button press=switchDesk(money ? "X" : (secondName ? "B" : "A")) flex=1 padding=14 border-radius=14 background-color=(outflow ? "light-dark(#CCE1FF, #2C4979)" : "light-dark(#EDF1F8, #304058)") testId="side-sell":
+                  text (money ? "달러 팔기" : "매도") font-weight=700 text-align="center"
+              row class=Pair:
+                button press=sizeDesk(-1) width=48 height=48 class=Light testId="desk-minus":
+                  text "−" font-size=18 text-align="center"
+                text (money ? `${units}` : `${units}주`) font-size=26 font-weight=700 testId="desk-qty"
+                button press=sizeDesk(1) width=48 height=48 class=Light testId="desk-plus":
+                  text "+" font-size=18 text-align="center"
+            column class=Card:
+              row class=Pair:
+                text (money ? (outflow ? "받을 원화" : "지불할 원화") : "주문 금액") class=Quiet
+                text book.amount font-weight=700 testId="desk-amount"
+              if !money && book.us && !outflow:
+                row class=Pair:
+                  text "자동 환전" class=Quiet
+                  text book.funding font-weight=700
+              row class=Pair:
+                text "환전 수수료" class=Quiet
+                text book.charge font-weight=700
+              if book.issue == "":
+                text "거래 후 지갑" class=Quiet
+                text book.remaining font-weight=700 testId="wallet-preview"
+              else:
+                text book.issue font-weight=700 color="light-dark(#BB3847, #FF9A9D)" testId="desk-block"
+        column class=Dock:
+          if fresh && book.issue == "":
+            button press=submitDesk class=Primary testId="submit-desk":
+              text (money ? "환전 확정" : (outflow ? "매도 확정" : "매수 확정")) class=CTA
+          button press=go("home") padding=12 testId="desk-back":
+            text "돌아가기" class=Quiet text-align="center"
+      elif closeSheet:
+        scroll flex=1 min-height=0 width="100%":
+          column padding=18 gap=18:
+            if fresh && played != cueId:
+              column padding=22 gap=18 border-radius=24 background-color="light-dark(#112545, #182D4D)":
+                text book.stamp class=Moon
+                row gap=6 align-items="center":
+                  column height=7 width=7 border-radius=4 background-color=(book.eventKey == "warning" || book.eventKey == "delist" ? "light-dark(#FFAD8E, #FFB696)" : "light-dark(#6EEAC7, #92F9D8)")
+                  text (book.eventKey == "warning" || book.eventKey == "delist" ? "긴급 공시" : "마켓 브리핑") class=Moon
+                text (book.eventKey == "dividend" ? "현금 배당"  : book.eventKey == "split" ? "주식 분할" : book.eventKey == "delist" ? "상장폐지" : book.eventKey == "warning" ? "영업 중단" : book.done ? "투자 종료" : book.step == 10 ? "한국장 마감" : "미국장 마감") font-size=28 class=White testId="cue-title"
+                text book.story class=Moon
+                row height=1 background-color="light-dark(#33486A, #3E5372)"
+                text "현재 총자산" class=Moon
+                text book.total class=White font-size=28
+                text book.percent font-weight=700 color="light-dark(#77EBC9, #83F5D9)"
+              column class=Card:
+                text "내 계좌의 변화" class=Heading
+                text (book.eventKey == "split" ? "분할 종목의 주식 수는 두 배가 되고 주당 취득원가는 절반이 돼요." : book.eventKey == "dividend" ? "직전 장 마감에 보유한 주식에만 배당금이 지급돼요." : book.eventKey == "delist" ? "상장폐지 종목의 보유분은 현금으로 정산됐어요." : "달러로 보유한 주식과 현금은 환율에 따라 원화 가치가 달라져요.") class=Quiet
+                text `누적 배당   ${book.income}` font-weight=600
+                text `환율 효과   ${book.fx}` font-weight=600
+        column class=Dock:
+          button class=Primary press=resumeDesk testId="close-bulletin":
+            text (book.done ? "결과 리포트 보기" : "계좌로 돌아가기") class=CTA
+      elif restartSheet:
+        column padding=20 gap=18:
+          text "새 게임을 시작할까요?" class=Heading
+          text "이번 타임머신의 거래 내역과 투자 결과가 삭제됩니다." class=Quiet
+          button class=Primary press=clearDesk testId="erase-yes":
+            text "처음부터 시작" class=CTA
+          button class=Light press=go("home") testId="erase-no":
+            text "취소" text-align="center"
+      elif page == "trade":
         scroll flex=1 min-height=0 width="100%":
           column padding=16 gap=16:
             row class=Pair:
@@ -272,69 +481,128 @@ component App:
         scroll flex=1 min-height=0 width="100%":
           column padding=16 gap=14:
             if page == "home":
-              column padding=20 gap=16 border-radius=24 background-color="light-dark(#142348, #192B50)":
+              column gap=10 padding=18 border-radius=24 background-color="light-dark(#112545, #182D4D)":
                 row class=Pair:
-                  text "금융위기 시뮬레이션" font-weight=700 font-size=14 color="light-dark(#92F0D6, #80E4C8)"
-                  text "약 90초" font-size=14 color="light-dark(#D1DCFA, #C9D7FA)"
-                column gap=2:
-                  text "대출이 줄면" font-size=26 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
-                  text "내 주식은 어떻게 될까?" font-size=23 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
-                row gap=3 height=116 align-items="flex-end":
-                  column flex=1 height=21 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=30 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=40 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=36 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=51 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=65 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=60 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=75 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=87 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=79 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=93 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=109 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
-                  column flex=1 height=99 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
-                  column flex=1 height=81 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
-                  column flex=1 height=52 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
-                  column flex=1 height=32 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
-                  column flex=1 height=18 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
-                  column flex=1 height=25 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
-                  column flex=1 height=37 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=31 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=48 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=65 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=75 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=67 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=86 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=98 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                  column flex=1 height=111 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
-                row height=1 background-color="light-dark(#36496F, #40537A)"
+                  text (book.done ? "최종 평가액" : "내 총자산") class=Moon
+                  text (book.done ? "투자 리포트" : book.stamp) class=Moon
+                text book.total class=White font-size=32 testId="global-total"
+                row gap=8 align-items="center":
+                  text book.gain class=White font-size=15
+                  text book.percent font-size=15 font-weight=700 color=(book.gain == "0원" ? "light-dark(#CCD8F4, #DAE7FF)" : "light-dark(#72F1CA, #83F5D9)") testId="return"
+                row height=1 background-color="light-dark(#33486A, #3E5372)"
                 row class=Pair:
-                  column gap=4:
-                    text "시작 자금" font-size=13 color="light-dark(#BBC9E9, #CCDAF6)"
-                    text "1,000만 원" font-size=20 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
-                  column gap=4:
-                    text "투자 기회" font-size=13 color="light-dark(#BBC9E9, #CCDAF6)"
-                    text "3회" font-size=20 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
-              column padding=6 gap=16:
-                text "투자할 기업" class=Heading
-                row align-items="center" gap=12:
-                  column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#D8EFD5, #BDEAD9)":
-                    image "assets/mark0.png" width="100%" height="100%" object-fit="contain" aria-label="새싹테크 심볼"
-                  column flex=1 gap=3:
-                    text "새싹테크" font-weight=700
-                    text "대출을 받아 성장하는 기술 기업" class=Quiet
-                row align-items="center" gap=12:
-                  column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#DCE8F8, #C6D7F8)":
-                    image "assets/mark1.png" width="100%" height="100%" object-fit="contain" aria-label="든든산업 심볼"
-                  column flex=1 gap=3:
-                    text "든든산업" font-weight=700
-                    text "여러 산업에 납품하는 제조 기업" class=Quiet
-                row align-items="center" gap=12:
-                  column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#FDE8C9, #FFE0C5)":
-                    image "assets/mark2.png" width="100%" height="100%" object-fit="contain" aria-label="온기생활 심볼"
-                  column flex=1 gap=3:
-                    text "온기생활" font-weight=700
-                    text "매일 쓰는 생활필수품을 만드는 기업" class=Quiet
+                  text "원 / 달러" class=Moon
+                  text book.rate class=White font-size=13 testId="fx-rate"
+                if book.chart == 0:
+                  image "assets/rate0.png" height=82 width="100%" object-fit="fill" aria-label="최근 13개 환율 관측값" testId="fx-chart-0"
+                if book.chart == 1:
+                  image "assets/rate1.png" height=82 width="100%" object-fit="fill" aria-label="최근 13개 환율 관측값" testId="fx-chart-1"
+                if book.chart == 2:
+                  image "assets/rate2.png" height=82 width="100%" object-fit="fill" aria-label="최근 13개 환율 관측값" testId="fx-chart-2"
+                if book.chart == 3:
+                  image "assets/rate3.png" height=82 width="100%" object-fit="fill" aria-label="최근 13개 환율 관측값" testId="fx-chart-3"
+                if book.chart == 4:
+                  image "assets/rate4.png" height=82 width="100%" object-fit="fill" aria-label="최근 13개 환율 관측값" testId="fx-chart-4"
+                if book.chart == 5:
+                  image "assets/rate5.png" height=82 width="100%" object-fit="fill" aria-label="최근 13개 환율 관측값" testId="fx-chart-5"
+                if book.chart == 6:
+                  image "assets/rate6.png" height=82 width="100%" object-fit="fill" aria-label="최근 13개 환율 관측값" testId="fx-chart-6"
+                row class=Pair:
+                  text "미 연준 H.10" class=Moon
+                  text "최근 13거래일" class=Moon
+              if book.storage == "복구 실패" || book.storage == "저장 실패":
+                text "저장 기록을 확인해 주세요. 새 거래는 기존 기록을 대체합니다." class=Quiet
+              if toast != "":
+                text toast class=Jade testId="desk-receipt"
+              if book.done:
+                column class=Card:
+                  text "수익은 어디서 났을까?" class=Heading testId="final-report"
+                  row class=Pair:
+                    text "국내 주식" class=Quiet
+                    text book.domestic font-weight=600 testId="report-domestic"
+                  row class=Pair:
+                    text "미국 주식" class=Quiet
+                    text book.foreign font-weight=600 testId="report-foreign"
+                  row class=Pair:
+                    text "배당금" class=Quiet
+                    text book.income font-weight=600 testId="report-income"
+                  row class=Pair:
+                    text "환율 효과" class=Quiet
+                    text book.fx font-weight=600 testId="report-fx"
+                  row class=Pair:
+                    text "환전 수수료" class=Quiet
+                    text book.fees font-weight=600 testId="report-fees"
+                  row class=Pair:
+                    text "원 단위 정산" class=Quiet
+                    text book.rounding font-weight=600 testId="report-rounding"
+                  row class=Pair:
+                    text "최대 낙폭" class=Quiet
+                    text book.draw font-weight=600 testId="report-draw"
+                  row class=Pair:
+                    text "체결 횟수" class=Quiet
+                    text book.trades font-weight=600 testId="report-trades"
+              else:
+                column class=Card:
+                  row class=Pair:
+                    text (book.us ? "미국 주식" : "국내 주식") class=Heading
+                    text `${book.step + 1} / 12` class=Quiet testId="step"
+                  button press=selectOrder("a") testId="open-a" padding-top=6 padding-bottom=6:
+                    row align-items="center" gap=10:
+                      if book.us:
+                        image "assets/badge0.png" width=38 height=38 object-fit="contain" aria-label="오로라 모터스 심볼"
+                      else:
+                        image "assets/mark0.png" width=38 height=38 object-fit="contain" aria-label="새싹테크 심볼"
+                      column flex=1 gap=4:
+                        text book.titleA font-weight=700 font-size=15
+                        text book.qa class=Quiet
+                      text book.pa font-weight=700 font-size=16 testId="quote-a"
+                      text "›" class=Quiet
+                  row height=1 background-color="light-dark(#EDF0F6, #35405B)"
+                  button press=selectOrder("b") testId="open-b" padding-top=6 padding-bottom=6:
+                    row align-items="center" gap=10:
+                      if book.us:
+                        image "assets/badge1.png" width=38 height=38 object-fit="contain" aria-label="웨스트 항공 심볼"
+                      else:
+                        image "assets/mark1.png" width=38 height=38 object-fit="contain" aria-label="든든산업 심볼"
+                      column flex=1 gap=4:
+                        text book.titleB font-weight=700 font-size=15
+                        text book.qb class=Quiet
+                      text book.pb font-weight=700 font-size=16 testId="quote-b"
+                      text "›" class=Quiet
+                  row height=1 background-color="light-dark(#EDF0F6, #35405B)"
+                  button press=selectOrder("x") testId="open-x" padding-top=6 padding-bottom=6:
+                    row align-items="center" gap=10:
+                      image "assets/badge2.png" width=38 height=38 object-fit="contain" aria-label="환전"
+                      column flex=1 gap=4:
+                        text "달러 환전" font-weight=700 font-size=15
+                        text "수수료 0.10%" class=Quiet
+                      text book.usd font-weight=700 font-size=16 testId="quote-x"
+                      text "›" class=Quiet
+                column class=Card:
+                  text "오늘의 소식" class=Jade
+                  text book.story font-size=15 font-weight=600
+              column class=Card:
+                row class=Pair:
+                  text "내 지갑" class=Heading
+                  text book.storage class=Quiet testId="storage"
+                row class=Pair:
+                  text "원화" class=Quiet
+                  text book.cash font-weight=700 testId="desk-won"
+                row class=Pair:
+                  text "달러" class=Quiet
+                  text book.usd font-weight=700 testId="desk-usd"
+                row class=Pair:
+                  text "새싹테크 / 든든산업" class=Quiet
+                  text book.krHold font-size=14 font-weight=600
+                row class=Pair:
+                  text "오로라 / 웨스트" class=Quiet
+                  text book.usHold font-size=14 font-weight=600
+              text "2024.03.07 – 03.14  ·  가상 종목과 실제 환율" class=Quiet
+              button press=go("market") class=Light testId="start":
+                text "금융위기 연습 모드  ›" font-weight=700 text-align="center"
+              if book.history != "" || book.storage == "복구 실패":
+                button press=go("erase") padding=14 testId="reset-menu":
+                  text "타임머신 초기화" class=Quiet text-align="center"
             else:
               column padding=20 gap=8 border-radius=20 background-color="light-dark(#142348, #192B50)":
                 text (market.finished ? "최종 자산" : "내 자산") font-size=14 color="light-dark(#C6D5FA, #D1D9FF)"
@@ -417,11 +685,27 @@ component App:
                           text "온기생활" font-weight=700
                           text market.life class=Quiet
                         text "›" font-size=22
-        if page == "home":
-          column padding=16 gap=10:
-            text "가상 시세로 진행하며 종료 시 기록이 사라져요." class=Quiet text-align="center"
-            button class=Primary press=go("market") testId="start":
-              text "모의투자 시작하기" class=CTA
+        if page == "home" && !book.done:
+          column class=Dock:
+            row gap=3:
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 0 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 1 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 2 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 3 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 4 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 5 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 6 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 7 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 8 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 9 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 10 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+              column flex=1 height=4 border-radius=2 background-color=(book.step >= 11 ? "light-dark(#087E70, #75EDD6)" : "light-dark(#E5ECF6, #36455D)")
+            button class=Primary press=nextClose testId="next-close":
+              text (book.step == 10 ? "마지막 장으로  →" : (book.us ? "다음 한국장으로  →" : "미국장으로  →")) class=CTA
+        if page == "home" && book.done:
+          column class=Dock:
+            button class=Primary press=go("erase") testId="again":
+              text "다시 투자하기" class=CTA
         if page == "market" && !market.finished:
           column padding=14 gap=8:
             if notice != "":

@@ -1,0 +1,111 @@
+// Ibex presentation adapter for this fixed six-session episode. Rust supplies the
+// market tape and validates receipts and every accounting field in mobile_parity.
+function dollars(n: number): string { return "$" + (n / 100).toFixed(2); }
+function pct(n: number): string { return (n > 0 ? "+" : "") + (n / 100).toFixed(2) + "%"; }
+function markFx(cents: number, fix: number): number { return Math.floor(cents * fix / 1000000); }
+function deskValue(kr: number, cents: number, ka: number, kb: number, ua: number, ub: number, step: number) {
+  const korea = tape.at(step - step % 2)!;
+  const us = tape.at(step % 2 === 1 ? step : Math.max(1,step-1))!;
+  const krStock = ka * korea[1] + kb * korea[2];
+  const usStock = step === 0 ? 0 : ua * us[1] + ub * us[2];
+  const dollarsHeld = cents + usStock;
+  const assets = kr + krStock + markFx(dollarsHeld, tape.at(step)![0]);
+  return {assets, dollarsHeld};
+}
+export function desk(key: string, side: string, count: number) {
+  const log = key === "~" ? "" : key;
+  let kr = seedWon, cents = 0, step = 0;
+  let ka = 0, kb = 0, ua = 0, ub = 0;
+  let fee = 0, fx = 0, income = 0, domestic = 0, foreign = 0, peak = seedWon, dd = 0;
+  let issue = "", amount = "", funded = 0, charge = 0, remaining = "", receipt = "";
+  let trades = 0;
+  for (let i = 0; i <= log.length; i += 2) {
+    const pending = i === log.length;
+    const cmd = pending ? side : log.charAt(i);
+    const n = pending ? count : "0123456789".indexOf(log.charAt(i+1));
+    const row = tape.at(step)!;
+    const fix = row[0];
+    const us = step % 2 === 1;
+    const before = deskValue(kr,cents,ka,kb,ua,ub,step);
+    if (step === 11) { issue = "투자가 종료됐어요"; break; }
+    if (cmd === "n") {
+      if (pending) break;
+      step++;
+      const next = tape.at(step)!;
+      const move = markFx(before.dollarsHeld,next[0]) - markFx(before.dollarsHeld,fix);
+      fx += move;
+      let div = 0;
+      if (!us) {
+        div = ua * next[3]; cents += div; ua *= next[4];
+        if (next[5] >= 0) { cents += ub * next[5]; ub = 0; }
+        div = markFx(div,next[0]);
+      } else {
+        div = ka * next[3]; kr += div; ka *= next[4];
+        if (next[5] >= 0) { kr += kb * next[5]; kb = 0; }
+      }
+      const now = deskValue(kr,cents,ka,kb,ua,ub,step).assets;
+      if (us) domestic += now - before.assets - move - div;
+      else foreign += now - before.assets - move - div;
+      income += div;
+    } else {
+      const exchange = cmd === "x" || cmd === "X";
+      const selling = cmd === "A" || cmd === "B" || cmd === "X";
+      const b = cmd === "b" || cmd === "B";
+      const price = row[b ? 2 : 1];
+      const held = us ? (b ? ub : ua) : (b ? kb : ka);
+      const cost = price * n;
+      const convert = exchange ? n * 100 : (us && !selling ? Math.max(0,cost-cents) : 0);
+      const exact = convert * fix;
+      const fees = Math.ceil(exact * feeBps / 10000000000);
+      const sent = exchange && selling ? Math.floor(exact/1000000)-fees : Math.ceil(exact/1000000)+fees;
+      if (pending) {
+        amount = exchange ? won(sent) : (us ? dollars(cost) : won(cost));
+        funded = convert;
+        charge = fees;
+        receipt = log + side + count;
+      }
+      if (n < 1 || n > 9 || "abABxX".indexOf(cmd) < 0) issue = "수량을 확인해 주세요";
+      else if (pending && log.length >= 490 + 2*step) issue = "다음 장으로 이동해 주세요";
+      else if (!exchange && price === 0) issue = "상장폐지된 종목이에요";
+      else if (!exchange && selling && n > held) issue = "보유 수량이 부족해요";
+      else if (exchange && selling && convert > cents) issue = "달러가 부족해요";
+      else if (!selling && sent + (!us && !exchange ? cost : 0) > kr) issue = "원화가 부족해요";
+      if (issue !== "") break;
+      const delta = selling ? -n : n;
+      const sign = selling ? -1 : 1;
+      const nextKr = kr - sign * (sent + (!us && !exchange ? cost : 0));
+      const nextCents = cents + sign * (convert - (us && !exchange ? cost : 0));
+      if (pending) {
+        remaining = won(nextKr) + "  ·  " + dollars(nextCents);
+        break;
+      }
+      kr = nextKr; cents = nextCents; fee += fees;
+      if (!exchange) {
+        trades++;
+        if (us) { if (b) ub += delta; else ua += delta; }
+        else { if (b) kb += delta; else ka += delta; }
+      }
+    }
+    const end = deskValue(kr,cents,ka,kb,ua,ub,step).assets;
+    peak = Math.max(peak,end);
+    dd = Math.max(dd,Math.floor((peak-end)*10000/peak));
+  }
+  const row = tape.at(step)!;
+  const us = step % 2 === 1;
+  const equity = deskValue(kr,cents,ka,kb,ua,ub,step).assets;
+  const gain = equity - seedWon;
+  const loss = domestic + foreign + income + fx - fee - gain;
+  const bp = Math.floor(Math.abs(gain)*10000/seedWon)*(gain < 0 ? -1 : 1);
+  const ownedA = us ? ua : ka, ownedB = us ? ub : kb;
+  return {
+    request:key + ":" + side + ":" + count, step, us, done:step===11, stamp:stamps.at(step)!,
+    total:won(equity), gain:won(gain), percent:pct(bp), cash:won(kr), usd:dollars(cents),
+    rate:rateLabels.at(step)!, chart:row[6], eventKey:cues.at(step)!, story:headlinesFx.at(step)!,
+    pa:us ? dollars(row[1]) : won(row[1]), pb:row[2]===0 ? "상장폐지" : (us ? dollars(row[2]) : won(row[2])),
+    qa:ownedA+"주", qb:ownedB+"주", gone:row[2]===0,
+    titleA:us?"오로라 모터스":"새싹테크", titleB:us?"웨스트 항공":"든든산업",
+    krHold:ka+"주  /  "+kb+"주", usHold:ua+"주  /  "+ub+"주",
+    domestic:won(domestic), foreign:won(foreign), fx:won(fx), income:won(income), fees:won(-fee), rounding:won(-loss),
+    draw:pct(-dd), trades:trades+"건", issue, amount, funding:dollars(funded), charge:won(charge), remaining, receipt, history:log, storage:"세션 전용"
+  };
+}

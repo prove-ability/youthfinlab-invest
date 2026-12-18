@@ -1,6 +1,14 @@
 # 유스핀랩 금융위기 체험 · Exact 3
 
-이 앱의 기본 진입점은 `app.contract`다. 가상 자금 1,000만 원으로 100주 단위로 수량을 정해 사고팔며 세 번의 판단을 기록한다. 시세는 수업과 분리된 공개 연습 데이터다. 진행 기록은 메모리에만 저장한다.
+## 투자 타임머신
+
+10만 원으로 시작한다. 2024년 3월 7일부터 14일까지 한국장과 미국장 순서로 12번 판단한다. 주가는 가상이며 환율은 연준 H.10의 관측일 기준이다. 실제 공표 시각을 재현하지 않는다. 환전 수수료는 0.1%다.
+
+Rust의 desk와 native 모듈이 주문 미리보기, 체결, 환산, 결산을 처리한다. Android와 iOS 전용 빌드는 별도 Exact 복사본에 이 모듈을 연결한다. 앱 전용 폴더에 주문 로그와 엔진 기록을 함께 저장하며 복원 시 재계산한다. 일반 Exact 실행은 세션 전용 Ibex 구현을 사용한다. 두 경로의 응답은 mobile_parity에서 비교한다. 이벤트 연출은 app.contract의 cueId와 played를 사용하고 애니메이션 완료에 거래 처리를 의존시키지 않는다.
+
+## 기존 금융위기 체험
+
+홈 하단에서 연다. 가상 자금 1,000만 원으로 100주 단위로 수량을 정해 사고팔며 세 번의 판단을 기록한다. 시세는 수업과 분리된 공개 연습 데이터다. 진행 기록은 메모리에만 저장한다.
 
 종목을 누르면 오늘까지 8거래일의 가상 종가가 표시된다. 선 그래프에서 원하는 거래일을 누르면 해당 가격을 확인할 수 있다. 주문은 항상 오늘 가격으로 확정한다. 주문 금액과 거래 후 현금을 확인하고 확정 버튼을 누른다. 돌아가면 미체결 주문은 취소된다.
 
@@ -28,7 +36,7 @@ cargo +1.100.1 run --manifest-path rust/Cargo.toml --locked --example art
 cargo +1.100.1 test --manifest-path rust/Cargo.toml --locked --all-targets
 cargo +1.100.1 run --manifest-path rust/Cargo.toml --locked --example package
 exact check --strict
-exact build android --profile app-drop
+python3 -B build_android.py /tmp/invest-apk
 exact build ios --profile app-drop --plan
 ```
 

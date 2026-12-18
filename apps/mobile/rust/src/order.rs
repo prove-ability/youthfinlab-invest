@@ -91,9 +91,9 @@ mod tests {
     #[test]
     fn rolling_quote_history_never_looks_ahead() {
         for stock in 0..3 {
-            for day in 0..4 {
+            for (day, prices) in PRICES.iter().enumerate() {
                 let w = window(day, stock);
-                assert_eq!(w[7], PRICES[day][stock]);
+                assert_eq!(w[7], prices[stock]);
                 if day == 0 {
                     assert_eq!(w[..7], HISTORY.map(|r| r[stock]));
                 } else {

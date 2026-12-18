@@ -23,6 +23,11 @@ pub fn source() -> String {
  const headlines={headlines:?}, stories={stories:?};
  const windows={windows:?}, charts={charts:?}, changes={changes:?};
  {}",
-        include_str!("../mobile.ts")
+        format_args!(
+            "{}\n{}\n{}",
+            include_str!("../mobile.ts"),
+            youthfinlab_data::desk::tape(),
+            include_str!("../desk.ts")
+        )
     )
 }

@@ -33,7 +33,7 @@ class HostTest(unittest.TestCase):
         self.assertIn("rust", json.loads((host.APP / "app.json").read_bytes()))
         self.assertFalse((self.stage / "app.ts").exists())
         self.assertEqual(self.app["id"], "com.youthfinlab.mobile")
-        self.assertEqual(len(list((self.stage / "assets").iterdir())), 12)
+        self.assertEqual(len(list((self.stage / "assets").iterdir())), 30)
 
     def test_no_reuse(self):
         with self.assertRaises(FileExistsError):

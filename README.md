@@ -39,7 +39,7 @@ APK 검사는 패키지의 서명 유효성, 앱 ID, ARM64 라이브러리를 �
 
 ## Phase 2 투자 타임머신
 
-위에서 지정한 Exact SDK와 Rust를 준비한 뒤 아래 명령으로 6거래일 연습 게임을 실행한다. 기존 Exact 화면에는 이전 연습 게임이 유지된다. 타임머신은 Rust 실행 예제와 모바일 라이브러리의 open_timeline 진입점에서 사용할 수 있다.
+위에서 지정한 Exact SDK와 Rust를 준비한 뒤 아래 명령으로 6거래일 연습 게임을 실행한다. 모바일 홈에는 글로벌 타임머신이 열리며 기존 연습 게임도 선택할 수 있다. 타임머신은 Rust 실행 예제와 모바일 라이브러리의 open_timeline 진입점에서 사용할 수 있다.
 
 ~~~sh
 cargo run --locked -p game-engine --example time_machine -- krw
@@ -84,7 +84,7 @@ TIMELINE_BIN은 실행 파일 경로다. 다른 Cargo 출력 경로를 사용하
 
 ## Phase 2.1 글로벌 자산과 환율
 
-[미국 연방준비제도 이사회 H.10](https://www.federalreserve.gov/releases/h10/hist/default.htm)의 뉴욕 정오 원·달러 기준값을 사용한다. 한국과 미국의 가상 종목을 하나의 원화 계좌에서 매매한다. Exact 화면 연결 전까지 아래 Rust 예제로 실행할 수 있다. 원본 및 변환한 시계열은 Git에 넣지 않는다.
+[미국 연방준비제도 이사회 H.10](https://www.federalreserve.gov/releases/h10/hist/default.htm)의 뉴욕 정오 원·달러 기준값을 사용한다. 한국과 미국의 가상 종목을 하나의 원화 계좌에서 매매한다. 모바일과 아래 Rust 예제로 실행할 수 있다. 모바일은 해당 회차에 필요한 19개 관측값만 포함한다. 원본 및 전체 변환 파일은 Git에서 제외한다.
 
 ~~~sh
 # 저장소 루트에서 Python 3, curl, 앞에서 지정한 SDK와 Rust 사용

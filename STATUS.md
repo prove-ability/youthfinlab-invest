@@ -15,3 +15,8 @@
 - FX-source → P2-data. tools/fetch_fed.py and Rust import_fed normalized the three Board H.10 archives twice with matching output, 11,412 fixes. Initial DDP request was empty, archive filename guesses returned 404, and urllib received HTTP 403 once. Resolved via the official index links and curl. Only local snapshot in ignored data/fed.bin.
 - FX-ledger → FX-source + P2-ledger. timeline/fx.rs and timeline/global.rs share execution with the single-market account. tests/global.rs checks fees, cross-market dates, atomicity, replay and reconciliation. Clippy style findings resolved and rerun clean.
 - FX-replay → FX-ledger + P2-replay. apps/mobile/rust/tests/global_flow.rs checks pinned data and trusted server replay. Local acceptance on codex/phase21-global-fx passed 72 Rust including live archive fixture, 22 iOS tool tests, 4 Python tests and 5 repository checks. Android ARM64 engine and wasm32 server libraries compiled. Self-review. No native UI change or release.
+
+# Phase 2.5
+- Mobile desk → FX-replay + Exact. The installed app uses a disposable SDK copy with Rust desk execution and validated local saves. The portable Ibex fallback is session-only. Only the 19 H.10 episode observations ship. Equity prices are simulated.
+- Event UI → desk. Stable event keys separate presentation from settlement. Verify future effects with repeat taps and a cold start.
+- Evidence → Exact strict passed. 84 Rust tests including H.10 comparison and native/Ibex full journeys at three widths, 22 Apple tool tests and 4 Python tests passed locally. Android first build lost progress on process death, prompting the Rust save bridge. Recheck packaged host persistence and iOS simulator before distribution.

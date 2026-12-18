@@ -1,18 +1,44 @@
 use super::*;
 use exact_core_engine::CoreEngine;
 use exact_core_plan::StyleColumn;
-use exact_engine_api::{Answered, Engine, Event, Question, Verdict};
+use exact_engine_api::{Answered, Calls, Engine, Event, Question, Verdict};
+use youthfinlab_data::{
+    contributions,
+    game::{self, CAPITAL},
+    order, won,
+};
 
-// CoreEngine consumes positional records after the module loader checks the field order.
-#[derive(Clone, Copy)]
-struct LoadedMarket;
-impl DataSource for LoadedMarket {
-    fn query(&mut self, source: &str, args: &[Value]) -> Result<Value, DataError> {
-        let Value::Record(response) = Market.query(source, args)? else {
-            panic!("missing record envelope")
-        };
-        Ok(response[1].clone())
+thread_local! {
+    static NATIVE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
+    static APP:std::cell::RefCell<IbexAppCarrier>=std::cell::RefCell::new(carrier());
+}
+fn drain(engine: &mut CoreEngine) {
+    for _ in 0..32 {
+        let calls = engine.take_calls();
+        if calls.is_empty() {
+            return;
+        }
+        for call in calls {
+            let reply = if NATIVE.get() && call.source.as_str() == "desk" {
+                Reply::Called(Ok(
+                    youthfinlab_data::native::answer(None, &call.args).unwrap()
+                ))
+            } else {
+                APP.with(|app| app.borrow_mut().call_reply(&call.source, &call.args))
+            };
+            assert!(
+                matches!(&reply, Reply::Called(Ok(_))),
+                "{}: {reply:?}",
+                call.source
+            );
+            assert!(matches!(
+                engine.deliver(&call.capability, reply),
+                Verdict::Accepted | Verdict::Cancelled
+            ));
+        }
+        engine.run();
     }
+    panic!("unsettled calls");
 }
 fn node(engine: &mut CoreEngine, id: &str) -> u32 {
     match engine.sync(Question::Find { test_id: id.into() }) {
@@ -24,7 +50,7 @@ fn tap(engine: &mut CoreEngine, id: &str) {
     let node = node(engine, id);
     assert_eq!(engine.post(Event::Press { node }), Verdict::Queued);
     assert_eq!(engine.run(), Verdict::Accepted);
-    caltrain::drain_calls(engine, &mut LoadedMarket);
+    drain(engine);
     caltrain::present(engine);
 }
 fn assets(engine: &mut CoreEngine) -> String {
@@ -40,7 +66,7 @@ fn open_game() -> CoreEngine {
     let plan = contract::compile_path(&path).unwrap();
     let mut engine = CoreEngine::new(plan, 1, caltrain::host_inputs()).unwrap();
     engine.open("/").unwrap();
-    caltrain::drain_calls(&mut engine, &mut LoadedMarket);
+    drain(&mut engine);
     caltrain::present(&mut engine);
     tap(&mut engine, "start");
     elapse(&mut engine, 350.0);
@@ -53,7 +79,7 @@ fn elapse(engine: &mut CoreEngine, ms: f64) {
         Verdict::Queued
     );
     assert_eq!(engine.run(), Verdict::Accepted);
-    caltrain::drain_calls(engine, &mut LoadedMarket);
+    drain(engine);
     caltrain::present(engine);
 }
 
@@ -138,7 +164,7 @@ fn play_and_reset() {
         host.viewport.width = width;
         let mut e = CoreEngine::new(plan.clone(), 1, host).unwrap();
         e.open("/").unwrap();
-        caltrain::drain_calls(&mut e, &mut LoadedMarket);
+        drain(&mut e);
         caltrain::present(&mut e);
         for id in [
             "start", "stock-0", "plus", "confirm", "choose", "reason-2", "stock-0",
@@ -226,4 +252,113 @@ fn gains_reconcile_for_every_three_day_mix() {
         contributions(&Game::replay("abc0A1B2")),
         [90000, -110000, 30000]
     );
+}
+
+fn desktop(width: f64) -> CoreEngine {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../app.contract");
+    let plan = contract::compile_path(&path).unwrap();
+    let mut host = caltrain::host_inputs();
+    host.viewport.width = width as _;
+    let mut e = CoreEngine::new(plan, 1, host).unwrap();
+    e.open("/").unwrap();
+    drain(&mut e);
+    caltrain::present(&mut e);
+    e
+}
+fn clicks(e: &mut CoreEngine, ids: &[&str]) {
+    for id in ids {
+        press(e, id);
+    }
+}
+#[test]
+fn native_global_episode() {
+    NATIVE.set(true);
+    global_complete_episode_and_restart();
+    NATIVE.set(false);
+}
+#[test]
+fn global_complete_episode_and_restart() {
+    for width in [320., 390., 430.] {
+        let mut e = desktop(width);
+        assert_eq!(text(&mut e, "global-total"), "100,000원");
+        assert!(visible(&mut e, "fx-chart-0"));
+        clicks(&mut e, &["open-a", "desk-plus"]);
+        assert_eq!(text(&mut e, "desk-amount"), "20,000원");
+        clicks(&mut e, &["submit-desk", "next-close", "close-bulletin"]);
+        assert!(visible(&mut e, "fx-chart-1"));
+        clicks(&mut e, &["open-a", "desk-plus", "desk-plus", "submit-desk"]);
+        for (i, title) in [
+            "현금 배당",
+            "현금 배당",
+            "주식 분할",
+            "주식 분할",
+            "영업 중단",
+            "영업 중단",
+            "상장폐지",
+            "상장폐지",
+            "한국장 마감",
+            "투자 종료",
+        ]
+        .iter()
+        .enumerate()
+        {
+            press(&mut e, "next-close");
+            assert_eq!(text(&mut e, "cue-title"), *title);
+            press(&mut e, "close-bulletin");
+            if i == 5 {
+                clicks(
+                    &mut e,
+                    &[
+                        "open-a",
+                        "side-sell",
+                        "desk-plus",
+                        "submit-desk",
+                        "open-x",
+                        "side-sell",
+                    ],
+                );
+                for _ in 0..4 {
+                    press(&mut e, "desk-plus");
+                }
+                press(&mut e, "submit-desk");
+            }
+        }
+        let game = youthfinlab_data::desk::replay("a2n1a3n1n1n1n1n1n1A2X5n1n1n1n1").unwrap();
+        let r = game.report();
+        assert_eq!(text(&mut e, "global-total"), won(r.assets));
+        assert_eq!(text(&mut e, "report-fx"), won(r.fx_gain));
+        assert_eq!(text(&mut e, "report-fees"), won(-r.fees));
+        assert_eq!(text(&mut e, "report-income"), won(r.dividends));
+        assert!(!visible(&mut e, "next-close"));
+        clicks(&mut e, &["again", "erase-no"]);
+        assert!(visible(&mut e, "final-report"));
+        clicks(&mut e, &["again", "erase-yes"]);
+        assert_eq!(text(&mut e, "global-total"), "100,000원");
+    }
+}
+#[test]
+fn global_cancel_short_sell_and_fx() {
+    let mut e = desktop(375.);
+    clicks(&mut e, &["open-a", "side-sell"]);
+    assert!(visible(&mut e, "desk-block"));
+    assert!(!visible(&mut e, "submit-desk"));
+    clicks(&mut e, &["desk-back", "open-x", "desk-plus", "desk-back"]);
+    assert_eq!(text(&mut e, "desk-usd"), "$0.00");
+    clicks(&mut e, &["open-x", "desk-plus", "submit-desk"]);
+    assert_eq!(text(&mut e, "desk-usd"), "$2.00");
+    assert_eq!(text(&mut e, "desk-won"), "97,329원");
+    clicks(&mut e, &["open-x", "side-sell", "submit-desk"]);
+    assert_eq!(text(&mut e, "desk-usd"), "$1.00");
+    clicks(&mut e, &["start", "exit-practice"]);
+    assert_eq!(text(&mut e, "desk-usd"), "$1.00");
+}
+#[test]
+fn global_never_repeats_an_order_on_rapid_press() {
+    let mut e = desktop(390.);
+    press(&mut e, "open-a");
+    tap(&mut e, "submit-desk");
+    tap(&mut e, "next-close");
+    elapse(&mut e, 400.);
+    assert_eq!(text(&mut e, "desk-won"), "90,000원");
+    assert_eq!(text(&mut e, "step"), "1 / 12");
 }

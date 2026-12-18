@@ -1,0 +1,226 @@
+//! App-specific native resource. Also compiled into the isolated Exact mobile carrier.
+use super::{Value, desk};
+use game_engine::timeline::{global::Global, *};
+use std::{
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+fn won(v: i64) -> String {
+    let mut a = String::new();
+    for (i, c) in v.unsigned_abs().to_string().chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            a.push(',');
+        }
+        a.push(c);
+    }
+    if v < 0 {
+        a.push('-');
+    }
+    a.chars().rev().collect::<String>() + "원"
+}
+fn usd(c: i64) -> String {
+    format!("${}.{:02}", c / 100, c % 100)
+}
+fn pct(bp: i64) -> String {
+    format!(
+        "{}{}.{:02}%",
+        if bp < 0 {
+            "-"
+        } else if bp > 0 {
+            "+"
+        } else {
+            ""
+        },
+        bp.abs() / 100,
+        bp.abs() % 100
+    )
+}
+fn save(path: &Path, log: &str, g: &Global) -> io::Result<()> {
+    let bytes = g.save().map_err(|_| io::ErrorKind::InvalidData)?;
+    let mut data = log.as_bytes().to_vec();
+    data.push(10);
+    data.extend(bytes);
+    if fs::read(path).ok().as_ref() == Some(&data) {
+        return Ok(());
+    }
+    fs::create_dir_all(path.parent().unwrap())?;
+    let tmp = path.with_extension("tmp");
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(&data)?;
+    f.sync_all()?;
+    drop(f);
+    fs::rename(tmp, path)
+}
+fn restore(path: &Path) -> Option<String> {
+    let bytes = match fs::read(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(String::new()),
+        other => other.ok()?,
+    };
+    let n = bytes.iter().position(|b| *b == 10)?;
+    let log = std::str::from_utf8(&bytes[..n]).ok()?;
+    if desk::replay(log).ok()?.save().ok()? != bytes[n + 1..] {
+        return None;
+    }
+    Some(log.into())
+}
+
+pub fn file() -> Option<PathBuf> {
+    let folder = if cfg!(target_os = "ios") {
+        PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support")
+    } else {
+        PathBuf::from(std::env::var_os("YFL_FILES_DIR")?)
+    };
+    Some(folder.join("invest-practice-v1.save"))
+}
+pub fn answer(path: Option<&Path>, args: &[u8]) -> Option<Vec<u8>> {
+    let Value::List(args) = Value::from_bytes(args).ok()? else {
+        return None;
+    };
+    if args.len() != 3 {
+        return None;
+    }
+    let key = args[0].as_str()?;
+    let side = args[1].as_str()?;
+    let n = args[2].as_number()?;
+    if side.len() != 1 || !"abABxX".contains(side) || n.fract() != 0. || !(1.0..=9.).contains(&n) {
+        return None;
+    }
+    let qty = n as i64;
+    let mut status = "자동 저장";
+    let history = if key == "~" {
+        if let Some(p) = path {
+            restore(p).unwrap_or_else(|| {
+                status = "복구 실패";
+                String::new()
+            })
+        } else {
+            String::new()
+        }
+    } else {
+        key.to_owned()
+    };
+    let g = desk::replay(&history).ok()?;
+    if let Some(p) = path {
+        if key != "~" && save(p, &history, &g).is_err() {
+            status = "저장 실패";
+        }
+    } else {
+        status = "세션 전용";
+    }
+    let step = g.history().len() - 1;
+    let close = g.current();
+    let us = close.market == Currency::USD;
+    let day = g.visible(close.market).last()?;
+    let prices = |i: usize| day.quotes[i].bar.as_ref().map_or(0, |b| b.close);
+    let format_price = |i: usize| match prices(i) {
+        0 => "상장폐지".to_owned(),
+        p if us => usd(p),
+        p => won(p),
+    };
+    let positions = g.positions(close.market);
+    let holdings = |market| {
+        format!(
+            "{}주  /  {}주",
+            g.positions(market)[0].qty,
+            g.positions(market)[1].qty
+        )
+    };
+    let code = side.as_bytes()[0];
+    let r = g.report();
+    let preview = g.preview(desk::instruction(&g, code, qty).ok()?);
+    let exchange = side == "x" || side == "X";
+    let cost = prices(usize::from(matches!(code, b'b' | b'B'))) * qty;
+    let convert = if exchange {
+        qty * 100
+    } else if us && code.is_ascii_lowercase() {
+        (cost - r.cents).max(0)
+    } else {
+        0
+    };
+    let raw = convert * i64::from(close.fix.rate);
+    let fee = (raw * i64::from(desk::FEE) + 9999999999) / 10000000000;
+    let amount = if exchange {
+        won(if side == "x" {
+            (raw + 999999) / 1000000 + fee
+        } else {
+            raw / 1000000 - fee
+        })
+    } else if us {
+        usd(cost)
+    } else {
+        won(cost)
+    };
+    let (issue, remaining) = match preview {
+        Ok(_) if history.len() >= 490 + 2 * step => ("다음 장으로 이동해 주세요", String::new()),
+        Ok(p) => ("", format!("{}  ·  {}", won(p.won), usd(p.cents))),
+        Err(e) => (
+            match e {
+                Error::Finished => "투자가 종료됐어요",
+                Error::Delisted => "상장폐지된 종목이에요",
+                Error::Holdings => "보유 수량이 부족해요",
+                Error::Funds if side == "X" => "달러가 부족해요",
+                Error::Funds => "원화가 부족해요",
+                _ => "수량을 확인해 주세요",
+            },
+            String::new(),
+        ),
+    };
+    let (event, story, stamp, label) = desk::labels(&g);
+    let receipt = if g.finished() {
+        String::new()
+    } else {
+        format!("{history}{side}{qty}")
+    };
+    let cols = vec![
+        Value::from(format!("{key}:{side}:{qty}")),
+        Value::Number(step as f64),
+        Value::Bool(us),
+        Value::Bool(g.finished()),
+        Value::from(stamp),
+        Value::from(won(r.assets)),
+        Value::from(won(r.assets - 100000)),
+        Value::from(pct(r.return_bps)),
+        Value::from(won(r.won)),
+        Value::from(usd(r.cents)),
+        Value::from(label),
+        Value::Number(step.div_ceil(2) as f64),
+        Value::str(event),
+        Value::from(story),
+        Value::from(format_price(0)),
+        Value::from(format_price(1)),
+        Value::from(format!("{}주", positions[0].qty)),
+        Value::from(format!("{}주", positions[1].qty)),
+        Value::Bool(prices(1) == 0),
+        Value::str(if us {
+            "오로라 모터스"
+        } else {
+            "새싹테크"
+        }),
+        Value::str(if us {
+            "웨스트 항공"
+        } else {
+            "든든산업"
+        }),
+        Value::from(holdings(Currency::KRW)),
+        Value::from(holdings(Currency::USD)),
+        Value::from(won(r.kr_stock)),
+        Value::from(won(r.us_stock)),
+        Value::from(won(r.fx_gain)),
+        Value::from(won(r.dividends)),
+        Value::from(won(-r.fees)),
+        Value::from(won(-r.rounding_loss)),
+        Value::from(pct(-r.drawdown_bps)),
+        Value::from(format!("{}건", r.trades)),
+        Value::str(issue),
+        Value::from(if g.finished() { String::new() } else { amount }),
+        Value::from(usd(if g.finished() { 0 } else { convert })),
+        Value::from(won(if g.finished() { 0 } else { fee })),
+        Value::from(remaining),
+        Value::from(receipt),
+        Value::from(history),
+        Value::str(status),
+    ];
+    Some(Value::record(cols).to_bytes())
+}
