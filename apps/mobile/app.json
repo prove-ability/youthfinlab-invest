@@ -1,0 +1,6 @@
+{
+  "name": "유스핀랩",
+  "app": { "id": "com.youthfinlab.mobile", "name": "유스핀랩" },
+  "rust": { "module": { "package": "youthfinlab-data" } },
+  "host": { "ios": {}, "android": {} }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "youthfinlab-data"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+game-engine.workspace = true
+exact-logic-abi = { path = "../../../../work/exact/logic/abi" }
+exact-data-seam = { path = "../../../../work/exact/data/seam" }
+
+[dev-dependencies]
+tiny-skia = "0.12"
+caltrain = { path = "../../../../work/exact/apps/caltrain" }
+contract = { path = "../../../../work/exact/contract/cli" }
+exact-core-engine = { path = "../../../../work/exact/engine/core-engine" }
+exact-core-plan = { path = "../../../../work/exact/engine/core-plan" }
+exact-engine-api = { path = "../../../../work/exact/engine/api" }
+exact-js-ibex = { path = "../../../../work/exact/js/ibex" }
+exact-js-ibex-compile = { path = "../../../../work/exact/js/ibex-compile" }
+exact-js-api = { path = "../../../../work/exact/js/api" }

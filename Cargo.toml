@@ -1,0 +1,6 @@
+[workspace]
+members = ["apps/mobile/rust", "apps/server", "crates/game-engine"]
+resolver = "3"
+
+[workspace.dependencies]
+game-engine = { path = "crates/game-engine" }

@@ -1,0 +1,29 @@
+name: Workspace
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: invest
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: expo/exact
+          ref: 85165bccea6c3f0641b45168215ca7f9f8ae5ff4
+          path: work/exact
+          persist-credentials: false
+      - working-directory: invest
+        run: |
+          python3 -B tools/check.py
+          python3 -B -m unittest discover -s apps/mobile/ios
+          rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+          cargo test --locked --workspace --all-targets
+          cargo build --locked -p invest-server --target wasm32-unknown-unknown

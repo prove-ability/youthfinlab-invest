@@ -1,0 +1,435 @@
+type Portfolio = {
+  finished: bool,
+  stage: string,
+  assets: string,
+  cash: string,
+  profit: string,
+  headline: string,
+  news: string,
+  message: string,
+  tech: string,
+  industry: string,
+  life: string,
+  first: string,
+  second: string,
+  third: string,
+  techGain: string,
+  industryGain: string,
+  lifeGain: string,
+  equity: string,
+  day: number,
+}
+
+type Ticket = {
+  request: string,
+  limit: number,
+  valid: bool,
+  receipt: string,
+  price: string,
+  change: string,
+  owned: string,
+  amount: string,
+  after: string,
+  selected: string,
+  h0: number,
+  h1: number,
+  h2: number,
+  h3: number,
+  h4: number,
+  h5: number,
+  h6: number,
+  h7: number,
+}
+
+style Card:
+  padding=16
+  gap=12
+  border-radius=20
+  background-color="light-dark(#FFFFFF, #1B263D)"
+
+style Primary:
+  padding=15
+  border-radius=15
+  background-color="light-dark(#314FCA, #3859CE)"
+
+style Light:
+  padding=13
+  border-radius=14
+  background-color="light-dark(#E9EEFC, #2C3C5D)"
+
+style Heading:
+  font-size=18
+  font-weight=700
+  color="light-dark(#13203B, #F0F4FF)"
+
+style Quiet:
+  font-size=14
+  color="light-dark(#526078, #BCC8DE)"
+
+style CTA:
+  font-size=16
+  font-weight=700
+  text-align="center"
+  color="light-dark(#FFFFFF, #F7FFF7)"
+
+style Pair:
+  justify-content="space-between"
+  align-items="center"
+  gap=6
+
+component App:
+  state events = ""
+  state page = "home"
+  state transitioning = false
+  state stock = 0
+  state selling = false
+  state lots = 1
+  state point = 7
+  state notice = ""
+  state pulse = 0
+  derive name = stock == 0 ? "새싹테크" : stock == 1 ? "든든산업" : "온기생활"
+  derive code = selling ? (stock == 0 ? "A" : stock == 1 ? "B" : "C") : (stock == 0 ? "a" : stock == 1 ? "b" : "c")
+  resource market = portfolio(events) as shape Portfolio
+  resource order = ticket(events, code, lots, point) as shape Ticket
+  derive current = order.request == `${events}:${code}:${lots}:${point}`
+  action grow:
+    pulse = 2
+  action settle:
+    pulse = 3
+  task expand when pulse == 1 key=pulse:
+    after(90, grow)
+  task rest when pulse == 2 key=pulse:
+    after(140, settle)
+  action ready:
+    transitioning = false
+  task transitionGuard when transitioning key=transitioning:
+    after(300, ready)
+  action go(destination: string):
+    if !transitioning:
+      page = destination
+      transitioning = true
+      pulse = 0
+      notice = ""
+  action openStock(id: number):
+    if !transitioning && page == "market":
+      stock = id
+      point = 7
+      lots = 1
+      selling = false
+      page = "trade"
+      transitioning = true
+      pulse = 0
+      notice = ""
+  action inspect(index: number):
+    point = index
+  action setSide(sell: bool):
+    if selling != sell:
+      selling = sell
+      lots = 1
+  action adjust(n: number):
+    lots = max(1, min(n, order.limit))
+  action confirm:
+    if page == "trade" && !transitioning && current && order.valid && !market.finished:
+      pulse = 1
+      notice = `${name}  ${lots * 100}주 ${selling ? "매도" : "매수"} 완료`
+      events = order.receipt
+      page = "market"
+      transitioning = true
+  action advance(reason: string):
+    if page == "reason" && !transitioning && !market.finished:
+      events = `${events}${reason}`
+      page = "market"
+      transitioning = true
+  action restart:
+    if !transitioning:
+      events = ""
+      page = "home"
+      pulse = 0
+      notice = ""
+      point = 7
+      stock = 0
+      selling = false
+      lots = 1
+      transitioning = true
+  view:
+    column width="100%" height="100%" accent-color="light-dark(#344FBA, #ACC0FF)" background-color="light-dark(#F6F8FC, #0E1525)" padding-top="env(safe-area-inset-top)" padding-bottom="env(safe-area-inset-bottom)":
+      row class=Pair padding=12:
+        if page == "trade" || page == "reason":
+          button press=go("market") testId="back" padding=12:
+            text "‹  시장" font-weight=600 color="-exact-label"
+        else:
+          row gap=8 align-items="center":
+            row gap=3 align-items="flex-end" padding=6 border-radius=9 background-color="light-dark(#314FCA, #3859CE)":
+              column width=4 height=7 background-color="light-dark(#FFFFFF, #F0F4FF)" border-radius=2
+              column width=4 height=12 background-color="light-dark(#FFFFFF, #F0F4FF)" border-radius=2
+              column width=4 height=17 background-color="light-dark(#FFFFFF, #F0F4FF)" border-radius=2
+            text "유스핀랩" class=Heading
+        text (page == "home" ? "모의투자" : market.stage) class=Quiet
+      if page == "trade":
+        scroll flex=1 min-height=0 width="100%":
+          column padding=16 gap=16:
+            row class=Pair:
+              text name class=Heading
+              text `보유 ${order.owned}` class=Quiet testId="owned"
+            column gap=14:
+              row class=Pair:
+                text order.price font-size=30 font-weight=700 testId="price"
+                text `전일 대비 ${order.change}` font-size=14 font-weight=600 color="light-dark(#36445E, #D1DCF4)"
+              column height=144 position="relative":
+                if market.day == 0 && stock == 0:
+                  image "assets/quote00.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-0-0"
+                if market.day == 0 && stock == 1:
+                  image "assets/quote01.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-0-1"
+                if market.day == 0 && stock == 2:
+                  image "assets/quote02.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-0-2"
+                if market.day == 1 && stock == 0:
+                  image "assets/quote10.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-1-0"
+                if market.day == 1 && stock == 1:
+                  image "assets/quote11.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-1-1"
+                if market.day == 1 && stock == 2:
+                  image "assets/quote12.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-1-2"
+                if market.day == 2 && stock == 0:
+                  image "assets/quote20.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-2-0"
+                if market.day == 2 && stock == 1:
+                  image "assets/quote21.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-2-1"
+                if market.day == 2 && stock == 2:
+                  image "assets/quote22.png" width="100%" height=144 object-fit="fill" aria-label="최근 8거래일 주가" testId="chart-2-2"
+                row position="absolute" inset=0:
+                  button flex=1 height=144 press=inspect(0) testId="point-0" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="7거래일 전 주가":
+                    if point == 0:
+                      column width=2 height=(130 - order.h0 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h0 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                  button flex=1 height=144 press=inspect(1) testId="point-1" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="6거래일 전 주가":
+                    if point == 1:
+                      column width=2 height=(130 - order.h1 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h1 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                  button flex=1 height=144 press=inspect(2) testId="point-2" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="5거래일 전 주가":
+                    if point == 2:
+                      column width=2 height=(130 - order.h2 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h2 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                  button flex=1 height=144 press=inspect(3) testId="point-3" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="4거래일 전 주가":
+                    if point == 3:
+                      column width=2 height=(130 - order.h3 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h3 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                  button flex=1 height=144 press=inspect(4) testId="point-4" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="3거래일 전 주가":
+                    if point == 4:
+                      column width=2 height=(130 - order.h4 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h4 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                  button flex=1 height=144 press=inspect(5) testId="point-5" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="2거래일 전 주가":
+                    if point == 5:
+                      column width=2 height=(130 - order.h5 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h5 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                  button flex=1 height=144 press=inspect(6) testId="point-6" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="1거래일 전 주가":
+                    if point == 6:
+                      column width=2 height=(130 - order.h6 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h6 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                  button flex=1 height=144 press=inspect(7) testId="point-7" display="flex" flex-direction="column" align-items="center" justify-content="flex-end" padding=0 aria-label="오늘 주가":
+                    if point == 7:
+                      column width=2 height=(130 - order.h7 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+                      column width=12 height=12 border-radius=6 background-color="light-dark(#163AB3, #92F0D6)"
+                      column width=2 height=(2 + order.h7 * 1.6) background-color="light-dark(#A6B6DF, #697FAF)"
+              row class=Pair:
+                text (point == 7 ? "오늘" : `${7 - point}거래일 전`) class=Quiet
+                text order.selected font-weight=700 testId="selected"
+                text "8거래일" class=Quiet
+            column class=Card:
+              row gap=4 padding=4 border-radius=16 background-color="light-dark(#EEF1F7, #111A2B)":
+                button flex=1 press=setSide(false) testId="buy" padding=12 border-radius=12 background-color=(selling ? "light-dark(#EEF1F7, #111A2B)" : "light-dark(#BE4036, #963F39)"):
+                  text "매수" text-align="center" font-weight=700 color=(selling ? "-exact-label" : "light-dark(#FFFFFF, #F0F4FF)")
+                button flex=1 press=setSide(true) testId="sell" padding=12 border-radius=12 background-color=(selling ? "light-dark(#265AC2, #254FA0)" : "light-dark(#EEF1F7, #111A2B)"):
+                  text "매도" text-align="center" font-weight=700 color=(selling ? "light-dark(#FFFFFF, #F0F4FF)" : "-exact-label")
+              row class=Pair:
+                text `주문 가능 ${order.limit * 100}주` class=Quiet
+                button press=adjust(order.limit) testId="max" padding=12:
+                  text "최대 수량" font-weight=700 color="light-dark(#344FBA, #B3C5FF)"
+              row class=Pair:
+                button class=Light width="3.25rem" press=adjust(lots - 1) testId="minus" aria-label="100주 줄이기":
+                  text "−" text-align="center" font-weight=700
+                text (order.limit == 0 ? "0주" : `${lots * 100}주`) class=Heading testId="quantity"
+                button class=Light width="3.25rem" press=adjust(lots + 1) testId="plus" aria-label="100주 늘리기":
+                  text "+" text-align="center" font-weight=700
+        column padding=16 gap=12 background-color="light-dark(#FFFFFF, #1B263D)":
+          row class=Pair:
+            text "예상 주문 금액" class=Quiet
+            text (current && order.valid ? order.amount : "—") font-size=20 font-weight=700 testId="amount"
+          row class=Pair:
+            text "거래 후 현금" class=Quiet
+            text (current ? order.after : "—") testId="after"
+          if order.valid && current:
+            button padding=16 border-radius=16 background-color=(selling ? "light-dark(#265AC2, #254FA0)" : "light-dark(#BE4036, #963F39)") press=confirm testId="confirm":
+              text `${lots * 100}주 ${selling ? "매도" : "매수"} 확정` class=CTA
+          else:
+            column class=Light:
+              text (!current ? "주문 금액 계산 중" : selling ? "매도할 주식이 없어요" : "매수할 현금이 부족해요") text-align="center" testId="blocked"
+      else:
+        scroll flex=1 min-height=0 width="100%":
+          column padding=16 gap=14:
+            if page == "home":
+              column padding=20 gap=16 border-radius=24 background-color="light-dark(#142348, #192B50)":
+                row class=Pair:
+                  text "금융위기 시뮬레이션" font-weight=700 font-size=14 color="light-dark(#92F0D6, #80E4C8)"
+                  text "약 90초" font-size=14 color="light-dark(#D1DCFA, #C9D7FA)"
+                column gap=2:
+                  text "대출이 줄면" font-size=26 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
+                  text "내 주식은 어떻게 될까?" font-size=23 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
+                row gap=3 height=116 align-items="flex-end":
+                  column flex=1 height=21 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=30 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=40 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=36 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=51 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=65 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=60 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=75 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=87 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=79 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=93 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=109 border-radius=3 background-color="light-dark(#7993FF, #879FFF)"
+                  column flex=1 height=99 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
+                  column flex=1 height=81 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
+                  column flex=1 height=52 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
+                  column flex=1 height=32 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
+                  column flex=1 height=18 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
+                  column flex=1 height=25 border-radius=3 background-color="light-dark(#FF977F, #FFAB98)"
+                  column flex=1 height=37 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=31 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=48 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=65 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=75 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=67 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=86 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=98 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                  column flex=1 height=111 border-radius=3 background-color="light-dark(#92F0D6, #80E4C8)"
+                row height=1 background-color="light-dark(#36496F, #40537A)"
+                row class=Pair:
+                  column gap=4:
+                    text "시작 자금" font-size=13 color="light-dark(#BBC9E9, #CCDAF6)"
+                    text "1,000만 원" font-size=20 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
+                  column gap=4:
+                    text "투자 기회" font-size=13 color="light-dark(#BBC9E9, #CCDAF6)"
+                    text "3회" font-size=20 font-weight=700 color="light-dark(#FFFFFF, #F0F4FF)"
+              column padding=6 gap=16:
+                text "투자할 기업" class=Heading
+                row align-items="center" gap=12:
+                  column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#D8EFD5, #BDEAD9)":
+                    image "assets/mark0.png" width="100%" height="100%" object-fit="contain" aria-label="새싹테크 심볼"
+                  column flex=1 gap=3:
+                    text "새싹테크" font-weight=700
+                    text "대출을 받아 성장하는 기술 기업" class=Quiet
+                row align-items="center" gap=12:
+                  column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#DCE8F8, #C6D7F8)":
+                    image "assets/mark1.png" width="100%" height="100%" object-fit="contain" aria-label="든든산업 심볼"
+                  column flex=1 gap=3:
+                    text "든든산업" font-weight=700
+                    text "여러 산업에 납품하는 제조 기업" class=Quiet
+                row align-items="center" gap=12:
+                  column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#FDE8C9, #FFE0C5)":
+                    image "assets/mark2.png" width="100%" height="100%" object-fit="contain" aria-label="온기생활 심볼"
+                  column flex=1 gap=3:
+                    text "온기생활" font-weight=700
+                    text "매일 쓰는 생활필수품을 만드는 기업" class=Quiet
+            else:
+              column padding=20 gap=8 border-radius=20 background-color="light-dark(#142348, #192B50)":
+                text (market.finished ? "최종 자산" : "내 자산") font-size=14 color="light-dark(#C6D5FA, #D1D9FF)"
+                text market.assets font-size=30 font-weight=700 color="light-dark(#FFFFFF, #F7FFF2)" testId="assets"
+                text market.profit color="light-dark(#92F0D6, #80E4C8)"
+                text market.cash color="light-dark(#E0F4E7, #E9FAED)" testId="cash"
+              column class=Card:
+                text (market.finished ? "시장 마감" : "오늘의 뉴스") font-weight=700 font-size=14 color="light-dark(#344FBA, #B3C5FF)"
+                text market.headline class=Heading
+                text market.news font-size=15
+              if market.finished:
+                column class=Card:
+                  row class=Pair:
+                    text "주식 평가액" class=Quiet
+                    text market.equity class=Heading testId="equity"
+                  text "종목별 누적 손익" class=Heading
+                  row class=Pair:
+                    image "assets/mark0.png" width=30 height=30 aria-label="새싹테크 심볼"
+                    text "새싹테크" flex=1
+                    text market.techGain font-weight=700 testId="gain-0"
+                  row class=Pair:
+                    image "assets/mark1.png" width=30 height=30 aria-label="든든산업 심볼"
+                    text "든든산업" flex=1
+                    text market.industryGain font-weight=700 testId="gain-1"
+                  row class=Pair:
+                    image "assets/mark2.png" width=30 height=30 aria-label="온기생활 심볼"
+                    text "온기생활" flex=1
+                    text market.lifeGain font-weight=700 testId="gain-2"
+                  text "매도한 주식의 손익도 포함해요." class=Quiet
+                text "선택별 손익" class=Heading
+                text "보유 순서   새싹테크 / 든든산업 / 온기생활" class=Quiet
+                column class=Card:
+                  text market.first font-size=15
+                column class=Card:
+                  text market.second font-size=15
+                column class=Card:
+                  text market.third font-size=15
+                button class=Primary press=restart testId="restart":
+                  text "다시 도전하기" class=CTA
+              else:
+                if page == "reason":
+                  text "이번 선택의 이유는?" class=Heading
+                  text "이유를 선택하면 다음 시세가 공개돼요." class=Quiet
+                  button class=Light press=advance("0") testId="reason-0":
+                    text "현금을 남겨 두려 해요" font-weight=600
+                  button class=Light press=advance("1") testId="reason-1":
+                    text "위험을 나누려 해요" font-weight=600
+                  button class=Light press=advance("2") testId="reason-2":
+                    text "가격과 기업 가치를 비교했어요" font-weight=600
+                  button class=Light press=advance("3") testId="reason-3":
+                    text "조금 더 지켜볼래요" font-weight=600
+                  button class=Light press=advance("4") testId="reason-4":
+                    text "기존 판단을 유지해요" font-weight=600
+                else:
+                  text "오늘의 종목" class=Heading
+                  column class=Card:
+                    button press=openStock(0) testId="stock-0" padding=4:
+                      row gap=10 align-items="center":
+                        column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#D8EFD5, #BDEAD9)":
+                          image "assets/mark0.png" width="100%" height="100%" object-fit="contain" aria-label="새싹테크 심볼"
+                        column flex=1 gap=4:
+                          text "새싹테크" font-weight=700
+                          text market.tech class=Quiet
+                        text "›" font-size=22
+                    row height=1 background-color="light-dark(#E8ECF5, #34425B)"
+                    button press=openStock(1) testId="stock-1" padding=4:
+                      row gap=10 align-items="center":
+                        column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#DCE8F8, #C6D7F8)":
+                          image "assets/mark1.png" width="100%" height="100%" object-fit="contain" aria-label="든든산업 심볼"
+                        column flex=1 gap=4:
+                          text "든든산업" font-weight=700
+                          text market.industry class=Quiet
+                        text "›" font-size=22
+                    row height=1 background-color="light-dark(#E8ECF5, #34425B)"
+                    button press=openStock(2) testId="stock-2" padding=4:
+                      row gap=10 align-items="center":
+                        column width="2.4rem" height="2.4rem" border-radius=13 justify-content="center" background-color="light-dark(#FDE8C9, #FFE0C5)":
+                          image "assets/mark2.png" width="100%" height="100%" object-fit="contain" aria-label="온기생활 심볼"
+                        column flex=1 gap=4:
+                          text "온기생활" font-weight=700
+                          text market.life class=Quiet
+                        text "›" font-size=22
+        if page == "home":
+          column padding=16 gap=10:
+            text "가상 시세로 진행하며 종료 시 기록이 사라져요." class=Quiet text-align="center"
+            button class=Primary press=go("market") testId="start":
+              text "모의투자 시작하기" class=CTA
+        if page == "market" && !market.finished:
+          column padding=14 gap=8:
+            if notice != "":
+              row height=44 gap=10 align-items="center" padding=6 border-radius=14 background-color="light-dark(#DBF4EA, #174337)":
+                column width="2rem" height="2rem" align-items="center" justify-content="center":
+                  column width=(pulse == 1 ? 12 : pulse == 2 ? 32 : 26) height=(pulse == 1 ? 12 : pulse == 2 ? 32 : 26) border-radius=16 justify-content="center" background-color="light-dark(#087354, #126649)":
+                    if pulse != 1:
+                      text "✓" text-align="center" font-weight=700 color="light-dark(#FFFFFF, #ECFFF7)" testId="check"
+                text notice font-weight=700 testId="receipt" font-size=14
+            button class=Primary press=go("reason") testId="choose":
+              text "선택 이유 기록하기" class=CTA
