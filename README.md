@@ -25,3 +25,14 @@ cargo build --locked -p invest-server --target wasm32-unknown-unknown
 - 기존 플랫폼 공개 브랜치의 모바일 소스 92faebc를 바탕으로 분리했다. 배포 키, 운영 설정, 실제 시세 파일은 저장소 밖에서 관리한다.
 
 별도 오픈소스 이용허락은 부여하지 않았다. 외부 의존성에는 각 프로젝트의 라이선스가 적용된다.
+
+## Android 패키지 검증
+
+소스 빌드용 Exact CLI는 컴파일 당시 SDK 폴더의 android/hybrid/build.sh를 사용한다. SDK 경로가 바뀌었다면 고정한 SDK 루트에서 cargo +1.100.1 build --locked --bin exact로 다시 만들고 해당 실행 파일을 PATH에 넣는다. SDK에 필요한 의존성을 미리 받고 앱의 [빌드 절차](apps/mobile/README.md)를 따른다. Android Build Tools의 apksigner와 aapt2가 PATH에 있어야 한다.
+
+~~~sh
+python3 -B -m unittest discover -s tools
+python3 -B tools/verify_apk.py /path/to/app.apk
+~~~
+
+APK 검사는 패키지의 서명 유효성, 앱 ID, ARM64 라이브러리를 확인하고 실제 Ibex 바이트코드를 추출해 매매와 차트 동작을 Rust와 비교한다. 테스트 서명도 통과한다. Play 업로드 키의 지문 검증과 기기 화면 검증은 별도다.

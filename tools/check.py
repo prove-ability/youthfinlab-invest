@@ -16,7 +16,7 @@ def allowed(name):
         return False
     return path.suffix in {
         ".md", ".rs", ".toml", ".lock", ".py", ".ts", ".yml", ".contract"
-    } or path.name == ".gitignore" or name == "apps/mobile/app.json" or bool(
+    } or path.name in {".gitignore", ".gitattributes"} or name == "apps/mobile/app.json" or bool(
         re.fullmatch(r"apps/mobile/assets/(mark[0-2]|quote[0-2][0-2])\.png", name)
     )
 

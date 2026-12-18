@@ -23,6 +23,7 @@ jobs:
       - working-directory: invest
         run: |
           python3 -B tools/check.py
+          python3 -B -m unittest discover -s tools
           python3 -B -m unittest discover -s apps/mobile/ios
           rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
           cargo test --locked --workspace --all-targets
