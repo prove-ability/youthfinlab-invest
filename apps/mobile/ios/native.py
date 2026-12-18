@@ -43,6 +43,12 @@ mod yfl {
     anchor = "        let replaced = self.engine.replace_retired_runtime();"
     bridge = """
         #[cfg(any(target_os="ios",target_os="android"))]
+        if source_name == "scenario" {
+            if let Some(result) = yfl::invest::scenario_answer(args_bytes) {
+                return Ok((result, false));
+            }
+        }
+        #[cfg(any(target_os="ios",target_os="android"))]
         if source_name == "desk" {
             let path = yfl::invest::file();
             if let Some(result) = yfl::invest::answer(path.as_deref(), args_bytes) {

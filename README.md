@@ -108,3 +108,7 @@ Board of Governors of the Federal Reserve System (US), Foreign Exchange Rates �
 - 원화 지갑은 원, 달러 지갑과 BuyUsd 및 SellUsd 주문은 센트다. 달러 매수 원금과 수수료는 원 단위 올림, 달러 매도 대금과 평가액은 내림이다. 수수료율 범위는 0~1,000bp다. 예제에서는 10bp를 쓴다. 자동 환전은 부족한 달러만 채운다. 매도 대금은 해당 통화로 유지한다.
 - 환율 기여분은 직전 달러 자산 전체를 새 환율로 먼저 재평가한 차액이다. 이후 가격 변동과 배당을 새 환율로 반영한다. 총손익 = 국내 주식 + 미국 주식 + 배당 + 환율 효과 − 수수료 − 환전 반올림 손실. 환율 효과에는 보유 현금과 주식의 미실현분도 포함한다.
 - [모바일 어댑터](apps/mobile/rust/src/lib.rs)의 open_global과 [서버](apps/server/src/lib.rs)의 settle_global은 검증한 동일 스냅샷을 입력받는다. 이전 단일 통화 세션은 그대로 유지한다. 글로벌 저장 기록에는 두 에피소드와 적용 환율, 수수료 정책의 해시를 포함한다. 서버는 완료한 기록만 정산한다.
+
+## Phase 3
+
+[미국 주간 투자 시나리오와 원본 재현 절차](SCENARIOS.md) · Michael Brown (2013), Dow Jones Index, UCI, CC BY 4.0. 인텔과 마이크로소프트의 주간 시가·종가를 선별해 센트로 변환했다.

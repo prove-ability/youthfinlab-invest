@@ -245,3 +245,58 @@ pub fn answer(path: Option<&Path>, args: &[u8]) -> Option<Vec<u8>> {
     ];
     Some(Value::record(cols).to_bytes())
 }
+
+/// Return only the observation known at this decision and the previous settlement.
+pub fn scenario_answer(args: &[u8]) -> Option<Vec<u8>> {
+    use game_engine::scenario::{TITLES, replay};
+    let Value::List(args) = Value::from_bytes(args).ok()? else {
+        return None;
+    };
+    let [key] = args.as_slice() else { return None };
+    let key = key.as_str()?;
+    let s = replay(key).ok()?;
+    let date = s.date;
+    let receipt = match s.last {
+        None => "첫 주의 종가를 확인하세요".to_string(),
+        Some((2, _, _)) => "현금 보유  ·  거래 없음".to_string(),
+        Some((id, a, b)) => format!(
+            "{}  {} → {}",
+            ["INTC", "MSFT"][id],
+            usd(a.into()),
+            usd(b.into())
+        ),
+    };
+    let delta = s.last.map_or(0, |(_, a, b)| b - a);
+    let fields = vec![
+        Value::str(key),
+        Value::str(TITLES[s.chapter]),
+        Value::Number(s.step as f64),
+        Value::Bool(s.finished()),
+        Value::from(format!(
+            "{}.{}.{}",
+            date / 10000,
+            date / 100 % 100,
+            date % 100
+        )),
+        Value::from(usd(s.cash.into())),
+        Value::from(usd(s.closes[0].into())),
+        Value::from(usd(s.closes[1].into())),
+        Value::from(receipt),
+        Value::str(s.event()),
+        Value::from(usd(s.benchmark.into())),
+        Value::from(usd(s.drawdown.into())),
+        Value::from(format!("{}회", s.wins)),
+        Value::from(format!(
+            "{}{}",
+            if delta < 0 {
+                "-"
+            } else if delta > 0 {
+                "+"
+            } else {
+                ""
+            },
+            usd(delta.abs().into())
+        )),
+    ];
+    Some(Value::record(fields).to_bytes())
+}

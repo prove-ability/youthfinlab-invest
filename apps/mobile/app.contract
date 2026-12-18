@@ -41,6 +41,23 @@ type Ticket = {
   h7: number,
 }
 
+type Chapter = {
+  request: string,
+  title: string,
+  step: number,
+  done: bool,
+  date: string,
+  total: string,
+  intel: string,
+  msft: string,
+  receipt: string,
+  cue: string,
+  benchmark: string,
+  draw: string,
+  wins: string,
+  delta: string,
+}
+
 type Desk = {
   request: string,
   step: number,
@@ -143,6 +160,12 @@ component App:
   state units = 1
   state toast = ""
   state played = ""
+  state picks = "0"
+  resource week = scenario(picks) as shape Chapter
+  derive chapterMenu = page == "chapters"
+  derive weeklyScreen = page == "weekly"
+  derive weeklyReady = week.request == picks
+  derive weeklyCue = `${picks}:${week.cue}`
   resource book = desk(journey, mode, units) as shape Desk
   derive fresh = book.request == `${journey}:${mode}:${units}`
   derive money = mode == "x" || mode == "X"
@@ -217,6 +240,15 @@ component App:
     transitioning = false
   task transitionGuard when transitioning key=transitioning:
     after(300, ready)
+  action chapter(id: string):
+    if !transitioning:
+      picks = id
+      page = "weekly"
+      transitioning = true
+  action investWeek(stock: string):
+    if !transitioning && page == "weekly" && weeklyReady && !week.done:
+      picks = `${picks}${stock}`
+      transitioning = true
   action go(destination: string):
     if !transitioning:
       page = destination
@@ -268,7 +300,10 @@ component App:
   view:
     column width="100%" height="100%" accent-color="light-dark(#344FBA, #ACC0FF)" background-color="light-dark(#F6F8FC, #0E1525)" padding-top="env(safe-area-inset-top)" padding-bottom="env(safe-area-inset-bottom)":
       row class=Pair padding=12:
-        if page == "trade" || page == "reason":
+        if page == "weekly" || page == "chapters":
+          button press=go("home") padding=12 testId="scenario-exit":
+            text "‹  타임머신" class=Jade
+        elif page == "trade" || page == "reason":
           button press=go("market") testId="back" padding=12:
             text "‹  시장" font-weight=600 color="-exact-label"
         elif page == "market":
@@ -281,7 +316,7 @@ component App:
               column width=4 height=12 background-color="light-dark(#FFFFFF, #F0F4FF)" border-radius=2
               column width=4 height=17 background-color="light-dark(#FFFFFF, #F0F4FF)" border-radius=2
             text "유스핀랩" class=Heading
-        text (page == "home" || page == "deal" || page == "bulletin" || page == "erase" ? "투자 타임머신" : market.stage) class=Jade
+        text (page == "weekly" || page == "chapters" ? "2011  ·  미국 주식" : page == "home" || page == "deal" || page == "bulletin" || page == "erase" ? "투자 타임머신" : market.stage) class=Jade
       if orderSheet:
         scroll flex=1 min-height=0 width="100%":
           column padding=16 gap=16:
@@ -480,7 +515,69 @@ component App:
       else:
         scroll flex=1 min-height=0 width="100%":
           column padding=16 gap=14:
-            if page == "home":
+            if chapterMenu:
+              text "미국 기술주에 투자한다면?" class=Heading
+              text "2011년 미국 시장  ·  실제 주간 시세" class=Jade
+              text "각 회차는 100달러로 시작해요. 매주 한 종목을 고르면 다음 주 시가에 1주 매수하고 그 주 종가에 매도해요. 현금으로 기다려도 좋아요." class=Quiet
+              button press=chapter("0") class=Light testId="chapter-0":
+                row class=Pair:
+                  text "01.07    연초의 기술주" font-weight=700
+                  text "6주  ›" class=Jade
+              button press=chapter("1") class=Light testId="chapter-1":
+                row class=Pair:
+                  text "02.18    봄의 변동성" font-weight=700
+                  text "6주  ›" class=Jade
+              button press=chapter("2") class=Light testId="chapter-2":
+                row class=Pair:
+                  text "04.01    실적 시즌" font-weight=700
+                  text "6주  ›" class=Jade
+              button press=chapter("3") class=Light testId="chapter-3":
+                row class=Pair:
+                  text "05.13    초여름의 선택" font-weight=700
+                  text "6주  ›" class=Jade
+              text "달러 기준 가격 손익만 반영해요. 배당·수수료·세금은 제외해요. 회차를 선택하면 처음부터 시작하며 앱 종료 시 이 모드의 기록은 사라져요." class=Quiet
+              text "Michael Brown (2013) · Dow Jones Index, UCI\nhttps://doi.org/10.24432/C5788V\nINTC·MSFT 주간 시가와 종가 발췌 및 센트 변환\nCC BY 4.0 · https://creativecommons.org/licenses/by/4.0/" class=Quiet
+            elif weeklyScreen:
+              column gap=10 padding=18 border-radius=24 background-color="light-dark(#112545, #182D4D)":
+                row class=Pair:
+                  text week.title class=Moon
+                  text week.date class=Moon testId="week-date"
+                text week.total class=White font-size=32 testId="week-total"
+                row class=Pair:
+                  text week.receipt class=Moon testId="week-fill"
+                  text week.delta class=White
+              row class=Pair:
+                text (week.done ? "투자 리포트" : "이번 주 종가") class=Heading testId="week-heading"
+                text `${week.step} / 6` class=Jade
+              if week.done:
+                column class=Card:
+                  text "매주 인텔을 선택했다면" class=Quiet
+                  text week.benchmark class=Heading testId="week-base"
+                  row class=Pair:
+                    text "수익이 난 주" class=Quiet
+                    text week.wins font-weight=700
+                  row class=Pair:
+                    text "고점 대비 최대 하락액" class=Quiet
+                    text week.draw font-weight=700
+              else:
+                text "다음 주 시가에 1주 매수하고 종가에 팔아요." class=Quiet
+                button press=investWeek("i") class=Light testId="pick-i":
+                  row class=Pair:
+                    text "인텔  ·  INTC" font-weight=700
+                    text week.intel class=Jade testId="week-intel"
+                button press=investWeek("m") class=Light testId="pick-m":
+                  row class=Pair:
+                    text "마이크로소프트  ·  MSFT" font-weight=700
+                    text week.msft class=Jade
+                button press=investWeek("c") class=Primary testId="pick-c":
+                  text "현금으로 한 주 기다리기" class=CTA
+              button press=go("chapters") padding=12 testId="chapter-list":
+                text "다른 회차 선택하기  ›" class=Jade text-align="center"
+            elif page == "home":
+              button press=go("chapters") class=Light testId="scenarios":
+                row class=Pair:
+                  text "실제 주가로 투자하기" font-weight=700
+                  text "미국 2011  ›" class=Jade
               column gap=10 padding=18 border-radius=24 background-color="light-dark(#112545, #182D4D)":
                 row class=Pair:
                   text (book.done ? "최종 평가액" : "내 총자산") class=Moon

@@ -257,3 +257,31 @@ fn native_and_ibex_have_same_abi_for_both_markets() {
         }
     }
 }
+
+#[test]
+fn weekly_response_matches_native() {
+    let mut app = carrier();
+    for n in 0..4 {
+        for choices in ["iiiiii", "mmmmmm", "cccccc", "icmmci", "mcimic"] {
+            for len in 0..=6 {
+                let key = format!("{n}{}", &choices[..len]);
+                let args = Value::list(vec![Value::str(&key)]).to_bytes();
+                let Reply::Called(Ok(b)) = app.call_reply("scenario", &args) else {
+                    panic!("{key}")
+                };
+                let a = youthfinlab_data::native::scenario_answer(&args).unwrap();
+                assert_eq!(
+                    Value::from_bytes(&a).unwrap(),
+                    Value::from_bytes(&b).unwrap(),
+                    "{key}"
+                );
+            }
+        }
+    }
+    for s in ["4", "0x", "1ccccccc"] {
+        assert!(
+            youthfinlab_data::native::scenario_answer(&Value::list(vec![Value::str(s)]).to_bytes())
+                .is_none()
+        );
+    }
+}

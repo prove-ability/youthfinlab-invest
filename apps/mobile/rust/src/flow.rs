@@ -19,7 +19,11 @@ fn drain(engine: &mut CoreEngine) {
             return;
         }
         for call in calls {
-            let reply = if NATIVE.get() && call.source.as_str() == "desk" {
+            let reply = if NATIVE.get() && call.source.as_str() == "scenario" {
+                Reply::Called(Ok(
+                    youthfinlab_data::native::scenario_answer(&call.args).unwrap()
+                ))
+            } else if NATIVE.get() && call.source.as_str() == "desk" {
                 Reply::Called(Ok(
                     youthfinlab_data::native::answer(None, &call.args).unwrap()
                 ))
@@ -361,4 +365,32 @@ fn global_never_repeats_an_order_on_rapid_press() {
     elapse(&mut e, 400.);
     assert_eq!(text(&mut e, "desk-won"), "90,000원");
     assert_eq!(text(&mut e, "step"), "1 / 12");
+}
+
+#[test]
+fn historical_weeks_end_to_end() {
+    for native in [false, true] {
+        NATIVE.set(native);
+        for width in [320., 390., 430.] {
+            let mut e = desktop(width);
+            clicks(&mut e, &["open-a", "submit-desk", "scenarios", "chapter-0"]);
+            assert_eq!(text(&mut e, "week-date"), "2011.1.7");
+            assert_eq!(text(&mut e, "week-intel"), "$20.66");
+            tap(&mut e, "pick-i");
+            tap(&mut e, "pick-m");
+            elapse(&mut e, 360.);
+            assert_eq!(text(&mut e, "week-total"), "$100.37");
+            assert_eq!(text(&mut e, "week-fill"), "INTC  $20.71 → $21.08");
+            clicks(&mut e, &["pick-m", "pick-c", "pick-c", "pick-c", "pick-c"]);
+            assert_eq!(text(&mut e, "week-heading"), "투자 리포트");
+            assert_eq!(text(&mut e, "week-total"), "$100.23");
+            assert!(!visible(&mut e, "pick-i"));
+            clicks(&mut e, &["chapter-list", "chapter-3"]);
+            assert_eq!(text(&mut e, "week-date"), "2011.5.13");
+            assert_eq!(text(&mut e, "week-total"), "$100.00");
+            press(&mut e, "scenario-exit");
+            assert_eq!(text(&mut e, "desk-won"), "90,000원");
+        }
+    }
+    NATIVE.set(false);
 }

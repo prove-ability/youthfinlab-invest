@@ -24,9 +24,10 @@ pub fn source() -> String {
  const windows={windows:?}, charts={charts:?}, changes={changes:?};
  {}",
         format_args!(
-            "{}\n{}\n{}",
+            "{}\n{}\n{}\n{}",
             include_str!("../mobile.ts"),
             youthfinlab_data::desk::tape(),
+            youthfinlab_data::game::scenario::adapter_data(),
             include_str!("../desk.ts")
         )
     )

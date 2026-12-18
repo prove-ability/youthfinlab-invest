@@ -109,3 +109,30 @@ export function desk(key: string, side: string, count: number) {
     draw:pct(-dd), trades:trades+"건", issue, amount, funding:dollars(funded), charge:won(charge), remaining, receipt, history:log, storage:"세션 전용"
   };
 }
+
+// Portable Exact preview. Packaged hosts dispatch to Rust scenario_answer.
+export function scenario(key:string) {
+  const id = key.charAt(0)==="1"?1:key.charAt(0)==="2"?2:key.charAt(0)==="3"?3:0;
+  const step=key.length-1;
+  let assets=10000, base=10000, peak=10000, loss=0, hits=0, change=0;
+  let receipt="첫 주의 종가를 확인하세요", cue="opening";
+  for(let i=1;i<=step;i++){
+    const row=weeks.at(id*6+i)!;
+    const pick=key.charAt(i);
+    const a=pick==="i"?row[1]:row[3], b=pick==="i"?row[2]:row[4];
+    change=pick==="c"?0:b-a;
+    assets+=change;
+    base+=row[2]-row[1];
+    peak=Math.max(peak,assets);
+    loss=Math.max(loss,peak-assets);
+    if(change>0)hits++;
+    receipt=pick==="c"?"현금 보유  ·  거래 없음":(pick==="i"?"INTC":"MSFT")+"  "+dollars(a)+" → "+dollars(b);
+    cue=pick==="c"?"cash":change>0?"rise":change<0?"fall":"flat";
+  }
+  const row=weeks.at(id*6+step)!;
+  return {request:key,title:chapters.at(id)!,step,done:step===6,
+    date:"2011."+Math.floor(row[0]/100)%100+"."+row[0]%100,
+    total:dollars(assets),intel:dollars(row[2]),msft:dollars(row[4]),receipt,cue,
+    benchmark:dollars(base),draw:dollars(loss),wins:hits+"회",
+    delta:(change<0?"-":change>0?"+":"")+dollars(Math.abs(change))};
+}
